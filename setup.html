@@ -384,17 +384,55 @@ end $$;
 create or replace function kk_start_locked(p_member kk_members, p_date date) returns boolean
 language sql stable as $$ select p_date &lt;= p_member.joined and current_date &gt;= p_member.joined + 7 $$;
 
+-- Percent down from the start weight at the latest weigh-in (0 without one): the leaderboard's number.
+create or replace function kk_pct(p_member uuid) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce((select (m.start_kg - w.kg) / m.start_kg * 100 from kk_weigh_ins w where w.member_id = m.id order by w.date desc limit 1), 0)
+  from kk_members m where m.id = p_member
+$$;
+
+-- Someone who passes you on the leaderboard (2026-12-02, "daha yırtıcı"): after a weigh-in, everyone who was ahead before
+-- it and is behind after it is told, at most once a day each (kk_fast_sent 'passed'). Plain words: it is about weight.
+-- Nothing after the end date. Never stops a weigh-in.
+create or replace function kk_passed(p_member uuid, p_before numeric) returns void
+language plpgsql security definer set search_path = public as $$
+declare m kk_members; after numeric; day date := (now() at time zone 'Europe/Stockholm')::date; who uuid[]; o record; n int;
+begin
+  select * into m from kk_members where id = p_member;
+  if exists (select 1 from kk_groups where id = m.group_id and end_date is not null and end_date &lt; day) then return; end if;
+  after := kk_pct(p_member);
+  if after &lt;= p_before then return; end if;
+  who := '{}';
+  for o in select x.id from kk_members x where x.group_id = m.group_id and x.id &lt;&gt; p_member
+             and kk_pct(x.id) &gt; p_before and kk_pct(x.id) &lt; after loop
+    insert into kk_fast_sent (member_id, day, kind) values (o.id, day, 'passed') on conflict do nothing;
+    get diagnostics n = row_count;
+    if n = 1 then who := who || o.id; end if;
+  end loop;
+  if cardinality(who) &gt; 0 then
+    perform kk_push_i18n(who, kk_msg(
+      m.name || ' gick förbi dig', m.name || ' ligger nu före dig i topplistan. Väg dig och ta tillbaka platsen.',
+      m.name || ' passed you', m.name || ' is now ahead of you on the leaderboard. Weigh in and take your place back.',
+      m.name || ' seni geçti', 'Sıralamada artık senin önünde: ' || m.name || '. Tartıl ve yerini geri al.'),
+      'topplista', 'passed-' || p_member);
+  end if;
+exception when others then
+  null;
+end $$;
+
 create or replace function kk_weigh_in(p_token uuid, p_date date, p_kg numeric) returns json
 language plpgsql security definer set search_path = public as $$
-declare me kk_members;
+declare me kk_members; before numeric;
 begin
   me := kk_me(p_token);
   if p_kg is null or p_kg &lt; 40 or p_kg &gt; 300 then raise exception 'bad_weight'; end if;
   if p_date is null or p_date &gt; current_date + 1 or p_date &lt; current_date - 3650 then raise exception 'bad_date'; end if;
   if kk_start_locked(me, p_date) then raise exception 'start_locked'; end if;
+  before := kk_pct(me.id);
   insert into kk_weigh_ins (member_id, date, kg) values (me.id, p_date, round(p_kg, 1))
   on conflict (member_id, date) do update set kg = excluded.kg;
   perform kk_celebrate(me.id);
+  perform kk_passed(me.id, before);
   return kk_state(p_token);
 end $$;
 
@@ -494,18 +532,25 @@ end $$;
 -- Steps for one day. 0 removes the day.
 create or replace function kk_set_steps(p_token uuid, p_date date, p_steps int) returns json
 language plpgsql security definer set search_path = public as $$
-declare me kk_members; before int;
+declare me kk_members; before int; n int; is_today boolean;
 begin
   me := kk_me(p_token);
   if p_steps is null or p_steps &lt; 0 or p_steps &gt; 100000 then raise exception 'bad_steps'; end if;
   if p_date is null or p_date &gt; current_date + 1 or p_date &lt; current_date - 14 then raise exception 'bad_date'; end if;
   select steps into before from kk_steps where member_id = me.id and date = p_date;
-  -- The first time the day's goal is reached, the group is told.
+  -- The first time the day's goal is reached, the group is told: once per person and day (kk_fast_sent 'steps'; saving
+  -- the day lower and higher again used to tell everyone again), "yesterday" when it is yesterday's steps (2026-12-02).
   if p_steps &gt;= me.step_goal and coalesce(before, 0) &lt; me.step_goal and p_date &gt;= current_date - 1 then
-    perform kk_push_i18n(kk_others(me.id), kk_msg(
-      me.name || ' nådde sitt stegmål 👟', kk_int(p_steps, 'sv') || ' steg i dag. Och du?',
-      me.name || ' reached their step goal 👟', kk_int(p_steps, 'en') || ' steps today. And you?',
-      me.name || ' adım hedefine ulaştı 👟', 'Bugün ' || kk_int(p_steps, 'tr') || ' adım. Ya sen?'), 'utmaningar', 'steps-' || me.id);
+    insert into kk_fast_sent (member_id, day, kind) values (me.id, p_date, 'steps') on conflict do nothing;
+    get diagnostics n = row_count;
+    if n = 1 then
+      is_today := p_date &gt;= (now() at time zone 'Europe/Stockholm')::date;
+      perform kk_push_i18n(kk_others(me.id), kk_msg(
+        me.name || ' nådde sitt stegmål 👟', kk_int(p_steps, 'sv') || ' steg ' || case when is_today then 'i dag' else 'i går' end || '. Och du?',
+        me.name || ' reached their step goal 👟', kk_int(p_steps, 'en') || ' steps ' || case when is_today then 'today' else 'yesterday' end || '. And you?',
+        me.name || ' adım hedefine ulaştı 👟', case when is_today then 'Bugün ' else 'Dün ' end || kk_int(p_steps, 'tr') || ' adım. Ya sen?'),
+        'utmaningar', 'steps-' || me.id);
+    end if;
   end if;
   if p_steps = 0 then
     delete from kk_steps where member_id = me.id and date = p_date;
@@ -979,7 +1024,8 @@ where w.member_id = m.id;
 -- Crowns the winner of the week that just ended: the biggest drop in percent from the last weight before the week
 -- (or the start weight) to the last weight in the week. Needs a weigh-in during the week and a real drop.
 -- Also announces the final winner once the group's end date has passed: only weights up to and including the end date
--- count, same order as finalResult in src/logic.ts (percent, then kilos, then who joined first). Safe to call any number of times.
+-- count, same order as finalResult in src/logic.ts (percent, then kilos, then who joined first), and only someone with a
+-- weigh-in in the last 14 days up to the end date can win (2026-12-02). Safe to call any number of times.
 create or replace function kk_close_week(p_group uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare
@@ -1016,7 +1062,10 @@ begin
       select m.name, round((m.start_kg - l.kg) / m.start_kg * 100, 1) as pct into w
       from kk_members m
       join lateral (select kg from kk_weigh_ins where member_id = m.id and date &lt;= g.end_date order by date desc limit 1) l on true
+      -- The final weigh-in (2026-12-02): only someone who weighed in during the last 14 days can win (finalResult in
+      -- src/logic.ts places everyone else after them).
       where m.group_id = p_group and m.start_kg - l.kg &gt; 0
+        and exists (select 1 from kk_weigh_ins f where f.member_id = m.id and f.date between g.end_date - 13 and g.end_date)
       order by (m.start_kg - l.kg) / m.start_kg desc, m.start_kg - l.kg desc, m.created_at limit 1;
       select array_agg(id) into everyone from kk_members where group_id = p_group;
       if w.name is not null then
@@ -1809,6 +1858,7 @@ exception when others then
   null;
 end $$;
 revoke all on function kk_race_pass(uuid, text, date) from public, anon, authenticated;
+revoke all on function kk_pct(uuid), kk_passed(uuid, numeric) from public, anon, authenticated;
 
 -- ---------- who may call what ----------
 revoke all on function kk_hash(text, text), kk_new_code(), kk_me(uuid), kk_start_locked(kk_members, date), kk_check_person(text, text, numeric, numeric), kk_challenges(), kk_workout_kinds(),
