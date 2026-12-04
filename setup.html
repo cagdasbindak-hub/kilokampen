@@ -154,6 +154,20 @@ alter table kk_members add column if not exists fast_base int;
 update kk_members m set fast_base = greatest(m.fast_goal, coalesce((select max(d.goal) from kk_fast_days d
     where d.member_id = m.id and d.day &gt;= coalesce(m.fast_since, d.day)), m.fast_goal))
   where m.fast_base is null and m.fast_on;
+-- The chains (owner 2026-12-04, "zinciri kırma"): a day only counts as a link if it was saved no later than the end of the
+-- next day (Swedish time), so every tick and every day's steps keep when they were saved (steps: when the number last
+-- changed). Rows from before get their own day at 12:00, so old days count as in time. Steps also keep the step goal they
+-- were saved with, so raising the goal later never breaks a chain. Training has created_at, the evenings answered_at.
+alter table kk_checks add column if not exists saved_at timestamptz;
+update kk_checks set saved_at = (date + time '12:00') at time zone 'Europe/Stockholm' where saved_at is null;
+alter table kk_checks alter column saved_at set default now();
+alter table kk_checks alter column saved_at set not null;
+alter table kk_steps add column if not exists saved_at timestamptz;
+update kk_steps set saved_at = (date + time '12:00') at time zone 'Europe/Stockholm' where saved_at is null;
+alter table kk_steps alter column saved_at set default now();
+alter table kk_steps alter column saved_at set not null;
+alter table kk_steps add column if not exists goal int;
+update kk_steps s set goal = m.step_goal from kk_members m where m.id = s.member_id and s.goal is null;
 
 alter table kk_groups enable row level security;
 alter table kk_members enable row level security;
@@ -287,8 +301,9 @@ begin
     'weighIns', (select coalesce(json_agg(json_build_object(
         'id', w.id, 'memberId', w.member_id, 'date', w.date, 'kg', w.kg::float8) order by w.date), '[]'::json)
       from kk_weigh_ins w join kk_members m on m.id = w.member_id where m.group_id = g.id),
+    -- 'at' = when it was saved: the chains only count what was saved by the end of the next day (2026-12-04).
     'checks', (select coalesce(json_agg(json_build_object(
-        'memberId', c.member_id, 'challengeId', c.challenge_id, 'date', c.date)), '[]'::json)
+        'memberId', c.member_id, 'challengeId', c.challenge_id, 'date', c.date, 'at', c.saved_at)), '[]'::json)
       from kk_checks c join kk_members m on m.id = c.member_id where m.group_id = g.id),
     -- What everyone thinks of the challenges; the reason for a "not for me" only for the person who gave it.
     'votes', (select coalesce(json_agg(json_build_object('memberId', v.member_id, 'challengeId', v.challenge_id, 'vote', v.vote,
@@ -297,9 +312,9 @@ begin
     'cheers', (select coalesce(json_agg(json_build_object(
         'id', c.id, 'from', c.from_id, 'to', c.to_id, 'date', c.date, 'kind', c.kind) order by c.date), '[]'::json)
       from kk_cheers c join kk_members m on m.id = c.to_id where m.group_id = g.id),
-    'steps', (select coalesce(json_agg(json_build_object('memberId', st.member_id, 'date', st.date, 'steps', st.steps)), '[]'::json)
+    'steps', (select coalesce(json_agg(json_build_object('memberId', st.member_id, 'date', st.date, 'steps', st.steps, 'goal', st.goal, 'at', st.saved_at)), '[]'::json)
       from kk_steps st join kk_members m on m.id = st.member_id where m.group_id = g.id),
-    'workouts', (select coalesce(json_agg(json_build_object('memberId', wo.member_id, 'date', wo.date, 'kind', wo.kind)), '[]'::json)
+    'workouts', (select coalesce(json_agg(json_build_object('memberId', wo.member_id, 'date', wo.date, 'kind', wo.kind, 'at', wo.created_at)), '[]'::json)
       from kk_workouts wo join kk_members m on m.id = wo.member_id where m.group_id = g.id),
     'winners', (select coalesce(json_agg(json_build_object('weekStart', x.week_start, 'memberId', x.member_id, 'name', x.name,
         'pct', x.pct::float8, 'kg', x.kg::float8) order by x.week_start desc), '[]'::json)
@@ -307,7 +322,7 @@ begin
     -- Kvällsstopp: everyone's answers (the group sees them); the length of the night's fast only for me. Steps and evenings
     -- come from all history (2026-11-26): badges, points and the races count from the first day, not from a window.
     'fastDays', (select coalesce(json_agg(json_build_object('memberId', f.member_id, 'day', f.day, 'goal', f.goal, 'result', f.result,
-        'fasted', case when f.member_id = me.id then f.fasted end) order by f.day), '[]'::json)
+        'fasted', case when f.member_id = me.id then f.fasted end, 'at', f.answered_at) order by f.day), '[]'::json)
       from kk_fast_days f join kk_members m on m.id = f.member_id where m.group_id = g.id),
     'fast', json_build_object('since', me.fast_since, 'tone', me.fast_tone, 'end', me.fast_end),
     -- What the coach sees for each person in the group today (the group sees it all, like everything else).
@@ -460,16 +475,18 @@ end $$;
 
 create or replace function kk_toggle_check(p_token uuid, p_challenge text, p_date date) returns json
 language plpgsql security definer set search_path = public as $$
-declare me kk_members;
+declare me kk_members; before int;
 begin
   me := kk_me(p_token);
   if not (p_challenge = any (kk_challenges())) then raise exception 'bad_challenge'; end if;
   if p_date is null or p_date &gt; current_date + 1 or p_date &lt; current_date - 14 then raise exception 'bad_date'; end if;
   delete from kk_checks where member_id = me.id and challenge_id = p_challenge and date = p_date;
   if not found then
+    before := kk_chain_len(me.id, 'ticks');
     insert into kk_checks (member_id, challenge_id, date) values (me.id, p_challenge, p_date);
     perform kk_full_week(me.id, p_challenge, p_date);
     perform kk_race_pass(me.id, p_challenge, p_date);
+    perform kk_chain_news(me.id, 'ticks', before);
   end if;
   return kk_state(p_token);
 end $$;
@@ -506,14 +523,16 @@ language sql immutable as $$ select array['gym','run','swim','pingis','bike','ba
 
 create or replace function kk_toggle_workout(p_token uuid, p_kind text, p_date date) returns json
 language plpgsql security definer set search_path = public as $$
-declare me kk_members; n int;
+declare me kk_members; n int; before int;
 begin
   me := kk_me(p_token);
   if p_kind is null or not (p_kind = any (kk_workout_kinds())) then raise exception 'bad_kind'; end if;
   if p_date is null or p_date &gt; current_date + 1 or p_date &lt; current_date - 14 then raise exception 'bad_date'; end if;
   delete from kk_workouts where member_id = me.id and date = p_date and kind = p_kind;
   if not found then
+    before := kk_chain_len(me.id, 'train');
     insert into kk_workouts (member_id, date, kind) values (me.id, p_date, p_kind);
+    perform kk_chain_news(me.id, 'train', before);
     if p_date &gt;= current_date - 1
        and not exists (select 1 from kk_groups where id = me.group_id and end_date is not null and end_date &lt; current_date) then
       insert into kk_fast_sent (member_id, day, kind) values (me.id, p_date, 'workout') on conflict do nothing;
@@ -532,12 +551,13 @@ end $$;
 -- Steps for one day. 0 removes the day.
 create or replace function kk_set_steps(p_token uuid, p_date date, p_steps int) returns json
 language plpgsql security definer set search_path = public as $$
-declare me kk_members; before int; n int; is_today boolean;
+declare me kk_members; before int; n int; is_today boolean; links int;
 begin
   me := kk_me(p_token);
   if p_steps is null or p_steps &lt; 0 or p_steps &gt; 100000 then raise exception 'bad_steps'; end if;
   if p_date is null or p_date &gt; current_date + 1 or p_date &lt; current_date - 14 then raise exception 'bad_date'; end if;
   select steps into before from kk_steps where member_id = me.id and date = p_date;
+  links := kk_chain_len(me.id, 'steps');
   -- The first time the day's goal is reached, the group is told: once per person and day (kk_fast_sent 'steps'; saving
   -- the day lower and higher again used to tell everyone again), "yesterday" when it is yesterday's steps (2026-12-02).
   if p_steps &gt;= me.step_goal and coalesce(before, 0) &lt; me.step_goal and p_date &gt;= current_date - 1 then
@@ -555,8 +575,12 @@ begin
   if p_steps = 0 then
     delete from kk_steps where member_id = me.id and date = p_date;
   else
-    insert into kk_steps (member_id, date, steps) values (me.id, p_date, p_steps)
-    on conflict (member_id, date) do update set steps = excluded.steps;
+    -- A new number gets the time and the step goal of now (the chains); saving the same number again keeps both.
+    insert into kk_steps (member_id, date, steps, goal) values (me.id, p_date, p_steps, me.step_goal)
+    on conflict (member_id, date) do update set steps = excluded.steps,
+      goal = case when kk_steps.steps = excluded.steps then kk_steps.goal else excluded.goal end,
+      saved_at = case when kk_steps.steps = excluded.steps then kk_steps.saved_at else now() end;
+    perform kk_chain_news(me.id, 'steps', links);
   end if;
   return kk_state(p_token);
 end $$;
@@ -1183,12 +1207,13 @@ language sql immutable as $$
 -- an answer from the notification and one from the app at the same moment cannot move the time twice.
 create or replace function kk_fast_answer_at(p_member uuid, p_result text, p_now timestamptz) returns void
 language plpgsql security definer set search_path = public as $$
-declare me kk_members; d date := kk_day(p_now) - 1; ev int; run int := 1; x date; r kk_fast_days;
+declare me kk_members; d date := kk_day(p_now) - 1; ev int; run int := 1; x date; r kk_fast_days; links int;
 begin
   select * into me from kk_members where id = p_member for update;
   if p_result is null or p_result not in ('yes', 'no') then raise exception 'bad_text'; end if;
   if not me.fast_on or me.fast_since is null or me.fast_since &gt; d then raise exception 'bad_date'; end if;
   if exists (select 1 from kk_fast_days where member_id = me.id and day = d and result is not null) then raise exception 'bad_date'; end if;
+  links := kk_chain_len(me.id, 'stop', p_now);
   select goal into ev from kk_fast_days where member_id = me.id and day = d;
   ev := coalesce(ev, me.fast_goal);
   insert into kk_fast_days (member_id, day, goal, result, answered_at) values (me.id, d, me.fast_goal, p_result, p_now)
@@ -1208,6 +1233,8 @@ begin
     update kk_members set fast_goal = kk_fast_next(me.fast_goal, greatest(coalesce(me.fast_base, me.fast_goal), me.fast_goal), p_result, run)
     where id = me.id;
   end if;
+  -- A yes is a link in the evening-stop chain: the group hears about 21, 30 and 66 in a row. Never about a no.
+  if p_result = 'yes' then perform kk_chain_news(me.id, 'stop', links, p_now); end if;
 end $$;
 create or replace function kk_fast_answer(p_token uuid, p_result text) returns json
 language plpgsql security definer set search_path = public as $$
@@ -1258,7 +1285,8 @@ declare
   i int := 1 + extract(doy from l)::int % 3;
   m kk_members; open boolean; hard boolean; g text; c uuid;
 begin
-  delete from kk_fast_sent where day &lt; l - 14;
+  -- 'chain:&lt;chain&gt;:&lt;target&gt;' marks group news that goes out once per person, chain and target: kept for good.
+  delete from kk_fast_sent where day &lt; l - 14 and kind not like 'chain:%';
   for m in select * from kk_members where fast_on loop
     hard := m.fast_tone &lt;&gt; 'soft';
     g := kk_hhmm(m.fast_goal);
@@ -1860,6 +1888,129 @@ end $$;
 revoke all on function kk_race_pass(uuid, text, date) from public, anon, authenticated;
 revoke all on function kk_pct(uuid), kk_passed(uuid, numeric) from public, anon, authenticated;
 
+-- ---------- the chains (owner 2026-12-04: "zinciri kırma") ----------
+-- Every discipline is a chain, counted IN A ROW (the habits count totals). The same rules as chainDays / chainOf in
+-- src/logic.ts — keep them the same:
+--  train: a day with any training; one rest day may lie between two, two days without break it (alive while today − the
+--         last training day ≤ 2). steps: a day with steps ≥ greatest(the goal it was saved with, 5 000). ticks: a day with
+--         at least one challenge tick. stop: an evening answered yes (the coach's day); an honest no breaks it at once.
+--  A day only counts if it was saved no later than the end of the next day, Swedish time (the coach's day for evenings):
+--  a day filled in later still gives points, but never repairs a chain. No points and no badges for chains.
+create or replace function kk_chain_days(p_member uuid, p_chain text) returns setof date
+language sql stable security definer set search_path = public as $$
+  select distinct c.date from kk_checks c
+    where p_chain = 'ticks' and c.member_id = p_member and (c.saved_at at time zone 'Europe/Stockholm')::date &lt;= c.date + 1
+  union
+  select s.date from kk_steps s join kk_members m on m.id = s.member_id
+    where p_chain = 'steps' and s.member_id = p_member and s.steps &gt;= greatest(coalesce(s.goal, m.step_goal), 5000)
+      and (s.saved_at at time zone 'Europe/Stockholm')::date &lt;= s.date + 1
+  union
+  select distinct w.date from kk_workouts w
+    where p_chain = 'train' and w.member_id = p_member and w.kind = any (kk_workout_kinds())
+      and (w.created_at at time zone 'Europe/Stockholm')::date &lt;= w.date + 1
+  union
+  select f.day from kk_fast_days f
+    where p_chain = 'stop' and f.member_id = p_member and f.result = 'yes' and (f.answered_at is null or kk_day(f.answered_at) &lt;= f.day + 1)
+$$;
+
+-- The length of the chain alive now (0 = none): links counted back from the newest one while no gap is too long. The
+-- newest day that can be a link is today; for the evening stop last evening (fastStreak in src/logic.ts).
+create or replace function kk_chain_len(p_member uuid, p_chain text, p_now timestamptz default now()) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare
+  ref date := case when p_chain = 'stop' then kk_day(p_now) - 1 else (p_now at time zone 'Europe/Stockholm')::date end;
+  gap int := case when p_chain = 'train' then 2 else 1 end;
+  prev date; d date; n int := 0;
+begin
+  if p_chain = 'stop' and exists (select 1 from kk_fast_days where member_id = p_member and day = ref and result = 'no') then return 0; end if;
+  prev := ref;
+  for d in select x from kk_chain_days(p_member, p_chain) x where x &lt;= ref order by x desc loop
+    exit when prev - d &gt; gap;
+    n := n + 1;
+    prev := d;
+  end loop;
+  return n;
+end $$;
+
+-- Group news when someone's chain reaches 21, 30 or 66 in a row (any of the four), once per person, chain and target
+-- (kk_fast_sent kind 'chain:&lt;chain&gt;:&lt;target&gt;', kept for good). Called right after a link is added, with the length
+-- before it. Never a word about a break. Nothing after the end date. Never blocks the action.
+create or replace function kk_chain_news(p_member uuid, p_chain text, p_before int, p_now timestamptz default now()) returns void
+language plpgsql security definer set search_path = public as $$
+declare m kk_members; d date := (p_now at time zone 'Europe/Stockholm')::date; after int; t int; top int; nm text[];
+begin
+  select * into m from kk_members where id = p_member;
+  if m.id is null or exists (select 1 from kk_groups where id = m.group_id and end_date is not null and end_date &lt; d) then return; end if;
+  after := kk_chain_len(p_member, p_chain, p_now);
+  foreach t in array array[21, 30, 66] loop
+    continue when coalesce(p_before, 0) &gt;= t or after &lt; t
+      or exists (select 1 from kk_fast_sent where member_id = p_member and kind = 'chain:' || p_chain || ':' || t);
+    insert into kk_fast_sent (member_id, day, kind) values (p_member, d, 'chain:' || p_chain || ':' || t) on conflict do nothing;
+    top := t;
+  end loop;
+  if top is null then return; end if;
+  if p_chain = 'stop' then
+    perform kk_push_i18n(kk_others(p_member), kk_msg(
+      '🔗 ' || m.name || ': ' || top || ' i rad', 'Kvällsstopp ' || top || ' kvällar i rad. Köket stängt varje kväll, utan undantag. Och du?',
+      '🔗 ' || m.name || ': ' || top || ' in a row', 'Evening stop ' || top || ' evenings in a row. The kitchen closed every evening, no exceptions. And you?',
+      '🔗 ' || m.name || ': üst üste ' || top, 'Akşam sınırı üst üste ' || top || ' akşam. Her akşam mutfak kapalı, istisnasız. Ya sen?'),
+      'fasta', 'chain-' || p_member);
+  else
+    nm := case p_chain when 'train' then array['Träning', 'Training', 'Antrenman'] when 'steps' then array['Steg', 'Steps', 'Adım']
+      else array['Utmaningar', 'Challenges', 'Görevler'] end;
+    perform kk_push_i18n(kk_others(p_member), kk_msg(
+      '🔗 ' || m.name || ': ' || top || ' i rad', nm[1] || ': ' || top || ' i rad utan att bryta kedjan. Och din kedja? Snacka kan alla.',
+      '🔗 ' || m.name || ': ' || top || ' in a row', nm[2] || ': ' || top || ' in a row without breaking the chain. And your chain? Talk is cheap.',
+      '🔗 ' || m.name || ': üst üste ' || top, nm[3] || ': zinciri koparmadan üst üste ' || top || '. Ya senin zincirin? Konuşmak kolay.'),
+      'utmaningar', 'chain-' || p_member);
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- Every day 18:00 UTC (19:00 or 20:00 in Sweden; pg_cron 'kk-chain-danger'): ONE message per person listing the chains
+-- that break tonight unless something is done today: training when yesterday was the rest day and today has none; steps
+-- and challenges from 3 in a row when today has no link. The evening stop is not in it (it has its own notifications).
+-- Once per person and day (kk_fast_sent kind 'chain'), peace on the day someone joins, nothing after the end date.
+-- Hard about effort, never about anyone's body. Same rule as `danger` in chainOf (src/logic.ts).
+create or replace function kk_chain_tick(p_now timestamptz default now()) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  m kk_members; d date := (p_now at time zone 'Europe/Stockholm')::date; n int := 0; c uuid; k int;
+  sv text[]; en text[]; tr text[];
+begin
+  for m in select x.* from kk_members x join kk_groups g on g.id = x.group_id
+           where x.joined &lt; d and (g.end_date is null or g.end_date &gt;= d) order by x.created_at loop
+    sv := '{}'; en := '{}'; tr := '{}';
+    k := kk_chain_len(m.id, 'train', p_now);
+    if k &gt; 0 and not exists (select 1 from kk_chain_days(m.id, 'train') x where x between d - 1 and d) then
+      sv := sv || ('träning ' || k || ' i rad, vilodagen är redan använd');
+      en := en || ('training ' || k || ' in a row, the rest day already used');
+      tr := tr || ('antrenman üst üste ' || k || ', dinlenme günü kullanıldı');
+    end if;
+    k := kk_chain_len(m.id, 'steps', p_now);
+    if k &gt;= 3 and not exists (select 1 from kk_chain_days(m.id, 'steps') x where x = d) then
+      sv := sv || ('steg ' || k || ' i rad'); en := en || ('steps ' || k || ' in a row'); tr := tr || ('adım üst üste ' || k);
+    end if;
+    k := kk_chain_len(m.id, 'ticks', p_now);
+    if k &gt;= 3 and not exists (select 1 from kk_chain_days(m.id, 'ticks') x where x = d) then
+      sv := sv || ('utmaningar ' || k || ' i rad'); en := en || ('challenges ' || k || ' in a row'); tr := tr || ('görevler üst üste ' || k);
+    end if;
+    continue when cardinality(sv) = 0;
+    insert into kk_fast_sent (member_id, day, kind) values (m.id, d, 'chain') on conflict do nothing returning code into c;
+    continue when c is null;
+    perform kk_push_i18n(array[m.id], kk_msg(
+      '🔗 Kedjan brister i natt', 'Inget i dag än: ' || array_to_string(sv, ', ') || '. Ska du bryta den nu, eller? Du har till midnatt.',
+      '🔗 Your chain breaks tonight', 'Nothing today yet: ' || array_to_string(en, ', ') || '. Going to break it now, or what? You have until midnight.',
+      '🔗 Zincirin bu gece kopuyor', 'Bugün henüz hiçbir şey yok: ' || array_to_string(tr, ', ') || '. Şimdi mi koparacaksın? Gece yarısına kadar vaktin var.'),
+      'utmaningar', 'chain-danger');
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function kk_chain_days(uuid, text), kk_chain_len(uuid, text, timestamptz), kk_chain_news(uuid, text, int, timestamptz),
+  kk_chain_tick(timestamptz) from public, anon, authenticated;
+
 -- ---------- who may call what ----------
 revoke all on function kk_hash(text, text), kk_new_code(), kk_me(uuid), kk_start_locked(kk_members, date), kk_check_person(text, text, numeric, numeric), kk_challenges(), kk_workout_kinds(),
   kk_add_member(uuid, text, text, text, numeric, numeric, jsonb, jsonb), kk_open_session(uuid) from public, anon, authenticated;
@@ -1886,6 +2037,8 @@ begin
     perform cron.schedule('kk-coach-watch', '0 15 * * *', 'select public.kk_watch_tick()');
     -- Weekdays 08:30 UTC (09:30 or 10:30 in Sweden): the coach asks the group to help with whoever is missing (kk_help).
     perform cron.schedule('kk-coach-help', '30 8 * * 1-5', 'select public.kk_help_tick()');
+    -- Every day 18:00 UTC (19:00 or 20:00 in Sweden): the chains that break tonight (kk_chain_tick).
+    perform cron.schedule('kk-chain-danger', '0 18 * * *', 'select public.kk_chain_tick()');
   end if;
 end $$;
 
