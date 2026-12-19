@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11161C" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Medicinlogg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231F6FEB'/%3E%3Cpath d='M32 16v32M16 32h32' stroke='%23fff' stroke-width='9' stroke-linecap='round'/%3E%3C/svg%3E">
+<title>Medicinlogg</title>
+<style>
+:root{
+  --bg:#F4F6F8; --card:#FFFFFF; --ink:#16202B; --muted:#5B6877; --line:#DDE3EA; --soft:#EEF2F6;
+  --alv:#1F6FEB; --alv-bg:#E8F1FE; --nur:#C2570C; --nur-bg:#FDEEDD;
+  --ok:#1A7F4B; --ok-bg:#E3F5EA; --wait:#B42318; --wait-bg:#FDECEA; --warn-bg:#FFF6DB; --warn-line:#E6C65C;
+  --radius:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11161C; --card:#1A222B; --ink:#EEF2F6; --muted:#9AA7B5; --line:#2C3743; --soft:#222C37;
+    --alv:#6FA8FF; --alv-bg:#18304F; --nur:#FFA45C; --nur-bg:#40280F;
+    --ok:#5FD08F; --ok-bg:#143524; --wait:#FF8A7A; --wait-bg:#40201C; --warn-bg:#3A3215; --warn-line:#7A6A22;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px 48px}
+h1{font-size:19px;margin:0;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.top .grow{flex:1;min-width:0}
+.sync{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--wait)}
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card);flex:none}
+.lang button{border:0;background:none;padding:8px 13px;font-weight:700;font-size:13px;min-height:40px}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.cards{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:10px}
+@media (min-width:600px){.cards{grid-template-columns:1fr 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.dose{border-top:5px solid var(--c)}
+.dose.alvedon{--c:var(--alv);--cb:var(--alv-bg)} .dose.nurofen{--c:var(--nur);--cb:var(--nur-bg)}
+.dose .lbl{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.dose .name{font-size:18px;font-weight:800;color:var(--c);line-height:1.2}
+.dose .sub{font-size:12px;color:var(--muted)}
+.dose .big{font-size:clamp(24px,7.4vw,32px);font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.dose .day{font-size:14px;font-weight:700}
+.badge{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:999px;font-size:13px;font-weight:700}
+.badge.wait{background:var(--wait-bg);color:var(--wait)} .badge.ok{background:var(--ok-bg);color:var(--ok)} .badge.none{background:var(--soft);color:var(--muted)}
+.facts{margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;gap:5px;font-size:13px}
+.facts div{display:flex;justify-content:space-between;gap:10px}
+.facts dt{color:var(--muted)} .facts dd{margin:0;font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+.facts .hot dd{color:var(--wait)}
+.pips{display:inline-flex;gap:3px;vertical-align:middle;margin-left:6px}
+.pips i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--c);display:block}
+.pips i.on{background:var(--c)}
+.note{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--radius);padding:12px 14px;font-size:13px;margin-bottom:10px}
+.note p{margin:0 0 6px} .note p:last-child{margin:0}
+.note b{font-weight:750}
+form .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+form label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
+form .grid>div{min-width:0}
+form .full{grid-column:1/-1}
+input[type=date],input[type=time],input[type=text]{width:100%;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;max-width:100%;-webkit-appearance:none;appearance:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{border:2px solid var(--line);background:var(--bg);border-radius:10px;min-height:46px;font-weight:800}
+.seg button.alvedon[aria-pressed=true]{border-color:var(--alv);background:var(--alv-bg);color:var(--alv)}
+.seg button.nurofen[aria-pressed=true]{border-color:var(--nur);background:var(--nur-bg);color:var(--nur)}
+.primary{width:100%;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:800;font-size:16px;min-height:50px}
+.primary:disabled{opacity:.55}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;font-weight:700;font-size:13px;min-height:44px}
+.msg{font-size:13px;border-radius:10px;padding:10px 12px;margin-top:10px}
+.msg.err{background:var(--wait-bg);color:var(--wait)}
+.msg.warn{background:var(--warn-bg);border:1px solid var(--warn-line)}
+.msg .row{display:flex;gap:8px;margin-top:8px} .msg .row button{flex:1}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;min-height:38px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td{padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle;overflow-wrap:anywhere}
+col.c1{width:23%} col.c2{width:21%} col.c3{width:25%} col.c4{width:31%}
+td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:3px 6px;border-radius:7px;font-weight:800;font-size:12px;white-space:nowrap}
+@media (max-width:380px){.tag{font-size:11px;padding:3px 4px}}
+.tag.alvedon{background:var(--alv-bg);color:var(--alv)} .tag.nurofen{background:var(--nur-bg);color:var(--nur)}
+.muted{color:var(--muted)}
+.act{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.act span{font-size:11.5px;font-variant-numeric:tabular-nums;min-width:0}
+.act .short{color:var(--wait);font-weight:700}
+.del{flex:none;width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--wait);font-size:15px;font-weight:800;line-height:1;padding:0}
+.empty{padding:18px 4px;color:var(--muted);text-align:center;font-size:13px}
+.tools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
+.tools .btn{padding:10px 6px}
+.foot{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+.toast{position:fixed;left:12px;right:12px;bottom:14px;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:5}
+.toast button{border:0;background:none;color:inherit;font-weight:800;text-decoration:underline;padding:6px}
+.gate{max-width:420px;margin:12vh auto 0}
+[hidden]{display:none!important}
+.section{margin-bottom:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{
+  body{background:#fff;color:#000;font-size:12px}
+  .lang,.sync,form,.bar,.del,.tools,.toast,#addCard{display:none!important}
+  .card,.note{border:1px solid #999;break-inside:avoid;background:#fff}
+  .cards{grid-template-columns:1fr 1fr}
+  .wrap{max-width:none;padding:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="grow">
+      <h1 data-t="title">Medicinlogg</h1>
+      <div class="sync"><span class="dot" id="dot"></span><span id="syncText"></span></div>
+    </div>
+    <div class="lang" role="group" aria-label="Språk / Dil">
+      <button type="button" data-lang="sv" aria-pressed="true">SV</button>
+      <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+    </div>
+  </div>
+
+  <div id="gate" class="card gate" hidden>
+    <h2 data-t="gateTitle"></h2>
+    <p class="muted" data-t="gateText" style="font-size:13px;margin:0 0 10px"></p>
+    <form id="gateForm">
+      <label for="gateCode" data-t="gateLabel"></label>
+      <input type="text" id="gateCode" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <div id="gateErr" class="msg err" hidden></div>
+      <button class="primary" style="margin-top:10px" data-t="gateBtn"></button>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <div class="cards" id="cards"></div>
+
+    <div class="note" id="note"></div>
+
+    <div class="card section" id="addCard">
+      <h2 data-t="addTitle"></h2>
+      <form id="addForm" novalidate>
+        <div class="grid">
+          <div><label for="fDate" data-t="date"></label><input type="date" id="fDate" required></div>
+          <div><label for="fTime" data-t="time"></label><input type="time" id="fTime" required></div>
+          <div class="full">
+            <label data-t="med"></label>
+            <div class="seg" role="group">
+              <button type="button" class="alvedon" data-med="alvedon" aria-pressed="false">Alvedon</button>
+              <button type="button" class="nurofen" data-med="nurofen" aria-pressed="false">Nurofen</button>
+            </div>
+          </div>
+          <div class="full"><label for="fDose" data-t="dose"></label><input type="text" id="fDose" maxlength="60" autocomplete="off"></div>
+        </div>
+        <div id="addMsg" hidden></div>
+        <button class="primary" id="addBtn" style="margin-top:12px" data-t="addBtn"></button>
+        <div class="muted" style="font-size:12px;margin-top:6px;text-align:center" data-t="tzHint"></div>
+      </form>
+    </div>
+
+    <div class="card section">
+      <h2 data-t="history"></h2>
+      <div class="bar" id="filters" role="group">
+        <button type="button" class="chip" data-f="all" aria-pressed="true" data-t="all"></button>
+        <button type="button" class="chip" data-f="alvedon" aria-pressed="false">Alvedon</button>
+        <button type="button" class="chip" data-f="nurofen" aria-pressed="false">Nurofen</button>
+      </div>
+      <table>
+        <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>
+        <thead><tr><th data-t="thWhen"></th><th data-t="thMed"></th><th data-t="thDose"></th><th data-t="thInt"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden data-t="empty"></div>
+      <div class="tools">
+        <button type="button" class="btn" id="copyBtn" data-t="copy"></button>
+        <button type="button" class="btn" id="printBtn" data-t="print"></button>
+        <button type="button" class="btn" id="shareBtn" data-t="share"></button>
+      </div>
+    </div>
+    <div class="foot" data-t="foot"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden><span id="toastText"></span><button type="button" id="toastBtn" hidden></button></div>
+
+<script src="supabase.js"></script>
+<script>
+'use strict';
+const SB_URL = 'https://clyjtccbgcxgrlcjcfyi.supabase.co';
+const SB_KEY = 'sb_publishable_dRDrHzBZUimrcNudShAMfA_bcva8wv0';
+const TZ = 'Europe/Stockholm';
+const H = 3600e3, MIN = 60e3;
+const MEDS = {
+  nurofen: { name: 'Nurofen', sub: 'ibuprofen 40 mg/ml', min: 6, max: 8, perDay: 3 },
+  alvedon: { name: 'Alvedon', sub: 'paracetamol 24 mg/ml', min: 4, max: 6, perDay: 4 },
+};
+const ORDER = ['nurofen', 'alvedon'];
+
+const T = {
+  sv: {
+    title: 'Medicinlogg', next: 'Nästa dos', earliest: 'Tidigast', none: 'Ingen dos loggad',
+    canNow: 'Intervallet har passerat', canNowSub: 'Kan ges vid behov', inTime: 'om {d}', since: 'sedan {t}',
+    last: 'Senaste dos', ago: '{d} sedan', window: 'Intervall {a}–{b} h', last24: 'Senaste 24 h',
+    renew: '24 h-gränsen förnyas', limitHit: 'Max {n} doser per dygn nått',
+    addTitle: 'Lägg till dos', date: 'Datum', time: 'Tid', med: 'Medicin', dose: 'Dos / form',
+    dosePh: 't.ex. 5 ml eller suppositorium', addBtn: 'Spara dos', saving: 'Sparar…', tzHint: 'Alla tider är svensk tid.',
+    pickMed: 'Välj Alvedon eller Nurofen.', badTime: 'Fyll i datum och tid.', future: 'Tiden ligger i framtiden. Kontrollera datum och tid.',
+    early: 'Obs: {m} kan enligt intervallet ges tidigast {t}. Spara ändå?', saveAnyway: 'Spara ändå', cancel: 'Avbryt',
+    saved: 'Dosen är sparad', saveErr: 'Kunde inte spara. Kontrollera internet och försök igen.',
+    history: 'Historik', all: 'Alla', thWhen: 'Datum / tid', thMed: 'Medicin', thDose: 'Dos / form', thInt: 'Intervall / ta bort',
+    empty: 'Inga doser att visa.', notSet: 'Ej angivet', first: 'första', removed: 'Dosen togs bort', undo: 'Ångra', del: 'Ta bort',
+    copy: 'Kopiera text', print: 'Skriv ut / PDF', share: 'Kopiera länk', copied: 'Kopierat', copyErr: 'Kunde inte kopiera',
+    synced: 'Synkad {t}', syncing: 'Hämtar…', offline: 'Ingen kontakt – försöker igen', live: 'live',
+    foot: 'Appen räknar bara på tider. Den ersätter inte råd från vården.',
+    gateTitle: 'Familjekod', gateText: 'Öppna länken du fick, eller skriv familjekoden här.', gateLabel: 'Kod', gateBtn: 'Öppna', gateBad: 'Fel kod. Försök igen.',
+    sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
+    n1: '<b>Kontrollera alltid dosen mot barnets vikt och förpackningen.</b> Alvedon 24 mg/ml enligt FASS: 5 ml vid 10–15 kg, 7,5 ml vid 15–20 kg, var 4–6:e timme, högst 4 gånger per dygn. Nurofen 40 mg/ml: 2,5 ml vid 10–15 kg (3,75 ml vid 16–19 kg), ungefär var 6–8:e timme, högst 3 gånger per dygn.',
+    nOdd: 'Noterat: {v} Alvedon {t}. Det ligger mellan förpackningens steg (5 ml och 7,5 ml) – kontrollera mot vikten.',
+    n2: '<b>Fråga 1177 eller läkare</b> innan ni växlar mellan eller ger Alvedon och Nurofen samtidigt. Ring också om febern håller i sig eller om barnet blir sämre.',
+  },
+  tr: {
+    title: 'İlaç takibi', next: 'Sonraki doz', earliest: 'En erken', none: 'Kayıtlı doz yok',
+    canNow: 'Bekleme süresi doldu', canNowSub: 'Gerekirse verilebilir', inTime: '{d} sonra', since: '{t} itibarıyla',
+    last: 'Son doz', ago: '{d} önce', window: 'Aralık {a}–{b} saat', last24: 'Son 24 saat',
+    renew: '24 saat sınırı yenilenir', limitHit: 'Günde en fazla {n} doz – sınıra ulaşıldı',
+    addTitle: 'Doz ekle', date: 'Tarih', time: 'Saat', med: 'İlaç', dose: 'Doz / form',
+    dosePh: 'örn. 5 ml veya fitil', addBtn: 'Dozu kaydet', saving: 'Kaydediliyor…', tzHint: 'Tüm saatler İsveç saatidir.',
+    pickMed: 'Alvedon veya Nurofen seçin.', badTime: 'Tarih ve saati girin.', future: 'Saat gelecekte görünüyor. Tarih ve saati kontrol edin.',
+    early: 'Dikkat: {m} aralığa göre en erken {t} verilebilir. Yine de kaydedilsin mi?', saveAnyway: 'Yine de kaydet', cancel: 'Vazgeç',
+    saved: 'Doz kaydedildi', saveErr: 'Kaydedilemedi. İnterneti kontrol edip tekrar deneyin.',
+    history: 'Geçmiş', all: 'Hepsi', thWhen: 'Tarih / saat', thMed: 'İlaç', thDose: 'Doz / form', thInt: 'Aralık / sil',
+    empty: 'Gösterilecek doz yok.', notSet: 'Belirtilmedi', first: 'ilk', removed: 'Doz silindi', undo: 'Geri al', del: 'Sil',
+    copy: 'Metni kopyala', print: 'Yazdır / PDF', share: 'Bağlantıyı kopyala', copied: 'Kopyalandı', copyErr: 'Kopyalanamadı',
+    synced: 'Güncel {t}', syncing: 'Yükleniyor…', offline: 'Bağlantı yok – tekrar deneniyor', live: 'canlı',
+    foot: 'Uygulama yalnızca saatleri hesaplar. Sağlık personelinin tavsiyesinin yerini tutmaz.',
+    gateTitle: 'Aile kodu', gateText: 'Size gönderilen bağlantıyı açın veya aile kodunu buraya yazın.', gateLabel: 'Kod', gateBtn: 'Aç', gateBad: 'Kod yanlış. Tekrar deneyin.',
+    sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
+    n1: '<b>Dozu her zaman çocuğun kilosuna ve kutudaki bilgiye göre kontrol edin.</b> Alvedon 24 mg/ml (FASS): 10–15 kg için 5 ml, 15–20 kg için 7,5 ml, 4–6 saatte bir, günde en fazla 4 kez. Nurofen 40 mg/ml: 10–15 kg için 2,5 ml (16–19 kg için 3,75 ml), yaklaşık 6–8 saatte bir, günde en fazla 3 kez.',
+    nOdd: 'Not: {t} tarihinde {v} Alvedon yazılmış. Bu, kutudaki basamakların (5 ml ve 7,5 ml) arasında – kiloya göre kontrol edin.',
+    n2: 'Alvedon ve Nurofen’i dönüşümlü ya da birlikte vermeden önce <b>1177’yi arayın veya doktora danışın.</b> Ateş devam ederse ya da çocuk kötüleşirse de arayın.',
+  },
+};
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+let lang = store.get('med.lang') === 'tr' ? 'tr' : 'sv';
+let doses = [];            // { id, t (ms), med, dose }
+let filter = 'all';
+let pickedMed = null;
+let code = null;
+let sb = null, channel = null, liveOk = false;
+let lastSync = 0, online = null, loading = false, timeEdited = false;
+const t = (k, v) => { let s = T[lang][k] ?? k; if (v) for (const n in v) s = s.replace('{' + n + '}', v[n]); return s; };
+
+/* ---------- time helpers (always Swedish time, whatever the phone is set to) ---------- */
+const partsFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+function tzParts(ts) { const o = {}; for (const p of partsFmt.formatToParts(ts)) o[p.type] = p.value; return o; }
+function asUtc(ts) { const p = tzParts(ts); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute); }
+function localToTs(dateStr, timeStr) {
+  const [y, m, d] = dateStr.split('-').map(Number), [h, mi] = timeStr.split(':').map(Number);
+  if (![y, m, d, h, mi].every(Number.isFinite)) return NaN;
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  let ts = guess - (asUtc(guess) - guess);
+  const off = asUtc(ts) - ts;
+  if (guess - off !== ts) ts = guess - off;
+  return ts;
+}
+const loc = () => (lang === 'tr' ? 'tr-TR' : 'sv-SE');
+function fTime(ts) { const p = tzParts(ts); return p.hour + ':' + p.minute; }
+function fDay(ts) {
+  const o = {};
+  for (const p of new Intl.DateTimeFormat(loc(), { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(ts)) o[p.type] = p.value.replace('.', '');
+  return o.weekday + ' ' + o.day + ' ' + o.month;
+}
+const fDayTime = (ts) => fDay(ts) + ' ' + fTime(ts);
+const dayKey = (ts) => { const p = tzParts(ts); return p.year + '-' + p.month + '-' + p.day; };
+function fDur(ms) {
+  const m = Math.max(0, Math.round(ms / MIN)), h = Math.floor(m / 60), r = m % 60;
+  const hu = lang === 'tr' ? 'sa' : 'h', mu = lang === 'tr' ? 'dk' : 'min';
+  return h ? h + ' ' + hu + (r ? ' ' + r + ' ' + mu : '') : r + ' ' + mu;
+}
+
+/* ---------- dosing-time logic ---------- */
+function status(med, now, list) {
+  const m = MEDS[med];
+  const past = (list || doses).filter((d) => d.med === med && d.t <= now).sort((a, b) => b.t - a.t);
+  if (!past.length) return { med, none: true, count: 0 };
+  const last = past[0].t;
+  const count = past.filter((d) => d.t > now - 24 * H).length;
+  const winStart = last + m.min * H, winEnd = last + m.max * H;
+  const atLimit = count >= m.perDay;
+  const renew = atLimit ? past[m.perDay - 1].t + 24 * H : null;
+  const earliest = Math.max(winStart, renew || 0);
+  return { med, last, count, winStart, winEnd, atLimit, renew, earliest, wait: now < earliest };
+}
+
+/* ---------- rendering ---------- */
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  if (attrs) for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else n.setAttribute(k, attrs[k]); }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+function fact(label, value, hot) { return el('div', hot ? { class: 'hot' } : null, el('dt', { text: label }), el('dd', null, value)); }
+
+function renderCards() {
+  const now = Date.now(), box = $('cards');
+  box.replaceChildren();
+  for (const med of ORDER) {
+    const m = MEDS[med], s = status(med, now);
+    const card = el('div', { class: 'card dose ' + med });
+    card.append(el('div', { class: 'lbl', text: t('next') }), el('div', { class: 'name', text: m.name }), el('div', { class: 'sub', text: m.sub }));
+    if (s.none) {
+      card.append(el('div', { class: 'big', text: '–' }), el('span', { class: 'badge none', text: t('none') }));
+    } else if (s.wait) {
+      const range = s.earliest < s.winEnd ? fTime(s.earliest) + '–' + fTime(s.winEnd) : t('earliest') + ' ' + fTime(s.earliest);
+      card.append(el('div', { class: 'big', text: range }), el('div', { class: 'day', text: fDay(s.earliest) }),
+        el('span', { class: 'badge wait', text: t('inTime', { d: fDur(s.earliest - now) }) }));
+    } else {
+      card.append(el('div', { class: 'big', text: t('canNowSub') }), el('div', { class: 'day', text: t('since', { t: fDayTime(s.earliest) }) }),
+        el('span', { class: 'badge ok', text: t('canNow') }));
+    }
+    const facts = el('dl', { class: 'facts' });
+    const pips = el('span', { class: 'pips' });
+    for (let i = 0; i < m.perDay; i++) pips.append(el('i', i < s.count ? { class: 'on' } : null));
+    const cnt = el('span', null, s.count + '/' + m.perDay, pips);
+    if (!s.none) {
+      facts.append(fact(t('last'), fDayTime(s.last) + ' · ' + t('ago', { d: fDur(now - s.last) })));
+      facts.append(fact(t('window', { a: m.min, b: m.max }), fTime(s.winStart) + '–' + fTime(s.winEnd)));
+    }
+    facts.append(fact(t('last24'), cnt, s.atLimit));
+    if (s.atLimit) facts.append(fact(t('renew'), fDayTime(s.renew), true));
+    card.append(facts);
+    box.append(card);
+  }
+}
+
+function renderNote() {
+  const n = $('note');
+  n.replaceChildren();
+  const p1 = el('p'); p1.innerHTML = t('n1'); n.append(p1);          // fixed app text, no user data
+  for (const d of doses) {
+    if (d.med !== 'alvedon') continue;
+    const mm = /(\d+(?:[.,]\d+)?)\s*ml/i.exec(d.dose);
+    if (!mm) continue;
+    const v = parseFloat(mm[1].replace(',', '.'));
+    if (v > 5 && v < 7.5) n.append(el('p', { text: t('nOdd', { v: mm[1] + ' ml', t: fDayTime(d.t) }) }));
+  }
+  const p2 = el('p'); p2.innerHTML = t('n2'); n.append(p2);
+}
+
+function renderRows() {
+  const body = $('rows');
+  body.replaceChildren();
+  const sorted = [...doses].sort((a, b) => b.t - a.t);
+  const shown = sorted.filter((d) => filter === 'all' || d.med === filter);
+  for (const d of shown) {
+    const prev = sorted.find((x) => x.med === d.med && x.t < d.t);
+    const gap = prev ? d.t - prev.t : null;
+    const short = gap != null && gap < MEDS[d.med].min * H;
+    const gapEl = el('span', short ? { class: 'short' } : null, gap == null ? t('first') : (short ? '⚠ ' : '') + fDur(gap));
+    const del = el('button', { type: 'button', class: 'del', 'aria-label': t('del') + ' ' + MEDS[d.med].name + ' ' + fDayTime(d.t), text: '✕' });
+    del.addEventListener('click', () => removeDose(d));
+    body.append(el('tr', null,
+      el('td', null, el('span', { class: 'd', text: fDay(d.t) }), el('span', { class: 't', text: fTime(d.t) })),
+      el('td', null, el('span', { class: 'tag ' + d.med, text: MEDS[d.med].name })),
+      el('td', d.dose ? null : { class: 'muted' }, d.dose || t('notSet')),
+      el('td', null, el('div', { class: 'act' }, gapEl, del))));
+  }
+  $('empty').hidden = shown.length > 0;
+}
+
+function renderSync() {
+  $('dot').className = 'dot ' + (online === true ? 'ok' : online === false ? 'bad' : '');
+  $('syncText').textContent = online === false ? t('offline') : lastSync ? t('synced', { t: fTime(lastSync) }) + (liveOk ? ' · ' + t('live') : '') : t('syncing');
+}
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-t]').forEach((n) => { n.textContent = t(n.dataset.t); });
+  document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+  $('fDose').placeholder = t('dosePh');
+  renderAll();
+}
+function renderAll() { renderCards(); renderNote(); renderRows(); renderSync(); }
+
+/* ---------- toast ---------- */
+let toastTimer = 0;
+function toast(text, action, fn) {
+  clearTimeout(toastTimer);
+  $('toastText').textContent = text;
+  const b = $('toastBtn');
+  b.hidden = !action; b.textContent = action || ''; b.onclick = fn ? () => { hideToast(); fn(); } : null;
+  $('toast').hidden = false;
+  toastTimer = setTimeout(hideToast, action ? 9000 : 2500);
+}
+function hideToast() { $('toast').hidden = true; }
+
+/* ---------- data ---------- */
+function setDoses(rows) {
+  doses = rows.map((r) => ({ id: r.id, t: Date.parse(r.given_at), med: r.med, dose: r.dose || '' })).filter((d) => MEDS[d.med] && Number.isFinite(d.t));
+  store.set('med.cache', JSON.stringify({ code, doses }));
+}
+async function load() {
+  if (!sb || !code || loading) return;
+  loading = true;
+  try {
+    const { data, error } = await sb.rpc('med_list', { p_code: code });
+    if (error) {
+      if (/bad_code/.test(error.message || '')) { showGate(true); return; }
+      throw error;
+    }
+    setDoses(data || []);
+    lastSync = Date.now(); online = true;
+    showApp();
+  } catch (e) {
+    online = false; renderSync();
+  } finally { loading = false; }
+}
+async function sha(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function goLive() {
+  try {
+    if (channel) { sb.removeChannel(channel); channel = null; }
+    const topic = 'med:' + await sha('rt:' + code);
+    channel = sb.channel(topic).on('broadcast', { event: 'changed' }, () => load()).subscribe((st) => {
+      liveOk = st === 'SUBSCRIBED'; renderSync();
+      if (liveOk) load();
+    });
+  } catch { liveOk = false; }
+}
+async function removeDose(d) {
+  doses = doses.filter((x) => x.id !== d.id); renderAll();
+  const { error } = await sb.rpc('med_set_deleted', { p_code: code, p_id: d.id, p_deleted: true });
+  if (error) { toast(t('saveErr')); load(); return; }
+  toast(t('removed'), t('undo'), async () => {
+    const r = await sb.rpc('med_set_deleted', { p_code: code, p_id: d.id, p_deleted: false });
+    if (r.error) toast(t('saveErr'));
+    load();
+  });
+  load();
+}
+
+/* ---------- add form ---------- */
+function setNowInForm() {
+  const p = tzParts(Date.now());
+  $('fDate').value = p.year + '-' + p.month + '-' + p.day;
+  $('fTime').value = p.hour + ':' + p.minute;
+}
+function addMsg(kind, text, buttons) {
+  const box = $('addMsg');
+  box.replaceChildren();
+  if (!kind) { box.hidden = true; return; }
+  box.className = 'msg ' + kind; box.hidden = false;
+  box.append(el('div', { text }));
+  if (buttons) box.append(buttons);
+}
+async function submitDose(force) {
+  if (!pickedMed) return addMsg('err', t('pickMed'));
+  const ts = localToTs($('fDate').value, $('fTime').value);
+  if (!Number.isFinite(ts)) return addMsg('err', t('badTime'));
+  if (ts > Date.now() + 10 * MIN) return addMsg('err', t('future'));
+  if (!force) {
+    const s = status(pickedMed, ts, doses.filter((d) => d.t < ts));
+    if (!s.none && s.wait) {
+      const yes = el('button', { type: 'button', class: 'btn', text: t('saveAnyway') });
+      const no = el('button', { type: 'button', class: 'btn', text: t('cancel') });
+      yes.addEventListener('click', () => submitDose(true));
+      no.addEventListener('click', () => addMsg(null));
+      return addMsg('warn', t('early', { m: MEDS[pickedMed].name, t: fDayTime(s.earliest) }), el('div', { class: 'row' }, no, yes));
+    }
+  }
+  addMsg(null);
+  const btn = $('addBtn'); btn.disabled = true; btn.textContent = t('saving');
+  const { error } = await sb.rpc('med_add', { p_code: code, p_given_at: new Date(ts).toISOString(), p_med: pickedMed, p_dose: $('fDose').value.trim() });
+  btn.disabled = false; btn.textContent = t('addBtn');
+  if (error) return addMsg('err', t('saveErr'));
+  $('fDose').value = ''; pickedMed = null; timeEdited = false;
+  document.querySelectorAll('[data-med]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  setNowInForm();
+  toast(t('saved'));
+  await load();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ---------- summary, print, share ---------- */
+function summary() {
+  const now = Date.now(), L = [t('sumTitle') + ' – ' + fDayTime(now), '', t('sumNext') + ':'];
+  for (const med of ORDER) {
+    const m = MEDS[med], s = status(med, now);
+    let line;
+    if (s.none) line = t('none');
+    else if (s.wait) line = (s.earliest < s.winEnd ? fDay(s.earliest) + ' ' + fTime(s.earliest) + '–' + fTime(s.winEnd) : t('earliest').toLowerCase() + ' ' + fDayTime(s.earliest));
+    else line = t('sumNow');
+    L.push('• ' + m.name + ': ' + line + ' (' + s.count + '/' + m.perDay + ' ' + t('last24').toLowerCase() + ')');
+  }
+  L.push('', t('sumGiven') + ':');
+  let day = '';
+  for (const d of [...doses].sort((a, b) => a.t - b.t)) {
+    if (dayKey(d.t) !== day) { day = dayKey(d.t); L.push(fDay(d.t) + ':'); }
+    L.push('  ' + fTime(d.t) + ' ' + MEDS[d.med].name + ' – ' + (d.dose || t('notSet')));
+  }
+  return L.join('\n');
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  const ta = el('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+  document.body.append(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove(); return ok;
+}
+
+/* ---------- gate / start ---------- */
+function showGate(bad) {
+  $('app').hidden = true; $('gate').hidden = false;
+  $('gateErr').hidden = !bad; $('gateErr').textContent = bad ? t('gateBad') : '';
+  if (bad) { code = null; doses = []; store.set('med.code', ''); store.set('med.cache', ''); }
+}
+function showApp() { $('gate').hidden = true; $('app').hidden = false; renderAll(); }
+function cleanCode(s) { return (s || '').trim().replace(/^#/, '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function start(c) {
+  code = c; store.set('med.code', c);
+  if (location.hash.slice(1) !== c) { try { history.replaceState(null, '', '#' + c); } catch { /* ignore */ } }
+  try { const cached = JSON.parse(store.get('med.cache') || 'null'); if (cached && cached.code === c && Array.isArray(cached.doses) && cached.doses.length) { doses = cached.doses; showApp(); } } catch { /* ignore */ }
+  load().then(goLive);
+}
+
+document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; store.set('med.lang', lang); applyLang(); }));
+document.querySelectorAll('[data-med]').forEach((b) => b.addEventListener('click', () => {
+  pickedMed = b.dataset.med; addMsg(null);
+  document.querySelectorAll('[data-med]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
+  filter = b.dataset.f;
+  document.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  renderRows();
+}));
+['fDate', 'fTime'].forEach((id) => $(id).addEventListener('input', () => { timeEdited = true; }));
+$('addForm').addEventListener('submit', (e) => { e.preventDefault(); submitDose(false); });
+$('gateForm').addEventListener('submit', (e) => { e.preventDefault(); const c = cleanCode($('gateCode').value); if (c) { $('gateErr').hidden = true; start(c); } });
+$('copyBtn').addEventListener('click', async () => toast((await copyText(summary())) ? t('copied') : t('copyErr')));
+$('shareBtn').addEventListener('click', async () => toast((await copyText(location.origin + location.pathname + '#' + code)) ? t('copied') : t('copyErr')));
+$('printBtn').addEventListener('click', () => window.print());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); if (!timeEdited) setNowInForm(); } });
+window.addEventListener('online', load);
+window.addEventListener('hashchange', () => { const c = cleanCode(location.hash); if (c && c !== code) start(c); });
+setInterval(() => { if (!document.hidden && code) { renderCards(); renderSync(); } }, 15000);
+setInterval(() => { if (!document.hidden && code) load(); }, 20000);
+setInterval(() => { if (!timeEdited && !document.hidden) setNowInForm(); }, 30000);
+
+setNowInForm();
+applyLang();
+if (window.supabase) sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const first = cleanCode(location.hash) || cleanCode(store.get('med.code'));
+if (!sb) { online = false; $('app').hidden = false; renderSync(); }
+else if (first) start(first);
+else showGate(false);
+</script>
+</body>
+</html>
