@@ -320,7 +320,7 @@ function renderCards() {
     if (s.none) {
       card.append(el('div', { class: 'big', text: '–' }), el('span', { class: 'badge none', text: t('none') }));
     } else if (s.wait) {
-      const range = s.earliest < s.winEnd ? fTime(s.earliest) + '–' + fTime(s.winEnd) : t('earliest') + ' ' + fTime(s.earliest);
+      const range = t('earliest') + ' ' + fTime(s.earliest);
       card.append(el('div', { class: 'big', text: range }), el('div', { class: 'day', text: fDay(s.earliest) }),
         el('span', { class: 'badge wait', text: t('inTime', { d: fDur(s.earliest - now) }) }));
     } else {
@@ -499,7 +499,7 @@ function summary() {
     const m = MEDS[med], s = status(med, now);
     let line;
     if (s.none) line = t('none');
-    else if (s.wait) line = (s.earliest < s.winEnd ? fDay(s.earliest) + ' ' + fTime(s.earliest) + '–' + fTime(s.winEnd) : t('earliest').toLowerCase() + ' ' + fDayTime(s.earliest));
+    else if (s.wait) line = t('earliest').toLowerCase() + ' ' + fDayTime(s.earliest);
     else line = t('sumNow');
     L.push('• ' + m.name + ': ' + line + ' (' + s.count + '/' + m.perDay + ' ' + t('last24').toLowerCase() + ')');
   }
