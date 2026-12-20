@@ -94,6 +94,12 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
 .act span{font-size:11.5px;font-variant-numeric:tabular-nums;min-width:0}
 .act .short{color:var(--wait);font-weight:700}
 .del{flex:none;width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--wait);font-size:15px;font-weight:800;line-height:1;padding:0}
+.trend-days{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
+.trend-days div{background:var(--soft);border-radius:10px;padding:8px;text-align:center;min-width:0}
+.trend-days b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.trend-days span{font-size:11.5px;color:var(--muted);display:block}
+.trend-line{font-weight:700;margin:0 0 6px}
+.trend-note{font-size:12.5px;color:var(--muted);margin:0}
 .empty{padding:18px 4px;color:var(--muted);text-align:center;font-size:13px}
 .tools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
 .tools .btn{padding:10px 6px}
@@ -139,6 +145,8 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
 
   <div id="app" hidden>
     <div class="cards" id="cards"></div>
+
+    <div class="card section" id="trend"></div>
 
     <div class="note" id="note"></div>
 
@@ -218,6 +226,8 @@ const T = {
     foot: 'Appen räknar bara på tider. Den ersätter inte råd från vården.',
     gateTitle: 'Familjekod', gateText: 'Öppna länken du fick, eller skriv familjekoden här.', gateLabel: 'Kod', gateBtn: 'Öppna', gateBad: 'Fel kod. Försök igen.',
     sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
+    trend: 'Doser per dag', today: 'i dag', soFar: 'Hittills i dag: {a} doser. Samma tid i går: {b}.', fewer: '{n} färre än i går vid samma tid.', more: '{n} fler än i går vid samma tid.', same: 'Lika många som i går vid samma tid.',
+    trendNote: 'Färre doser kan vara ett tecken på att det går åt rätt håll, men säger inte hur barnet mår. Titta på barnet: dricker hon, kissar hon, orkar hon leka? Ring 1177 om du är osäker.',
     n1: '<b>Kontrollera alltid dosen mot barnets vikt och förpackningen.</b> Alvedon 24 mg/ml enligt FASS: 5 ml vid 10–15 kg, 7,5 ml vid 15–20 kg, var 4–6:e timme, högst 4 gånger per dygn. Nurofen 40 mg/ml: 2,5 ml vid 10–15 kg (3,75 ml vid 16–19 kg), ungefär var 6–8:e timme, högst 3 gånger per dygn.',
     nOdd: 'Noterat: {v} Alvedon {t}. Det ligger mellan förpackningens steg (5 ml och 7,5 ml) – kontrollera mot vikten.',
     n2: '<b>Fråga 1177 eller läkare</b> innan ni växlar mellan eller ger Alvedon och Nurofen samtidigt. Ring också om febern håller i sig eller om barnet blir sämre.',
@@ -239,6 +249,8 @@ const T = {
     foot: 'Uygulama yalnızca saatleri hesaplar. Sağlık personelinin tavsiyesinin yerini tutmaz.',
     gateTitle: 'Aile kodu', gateText: 'Size gönderilen bağlantıyı açın veya aile kodunu buraya yazın.', gateLabel: 'Kod', gateBtn: 'Aç', gateBad: 'Kod yanlış. Tekrar deneyin.',
     sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
+    trend: 'Günlük doz sayısı', today: 'bugün', soFar: 'Bugün şu ana kadar: {a} doz. Dün aynı saatte: {b}.', fewer: 'Dün aynı saate göre {n} daha az.', more: 'Dün aynı saate göre {n} daha fazla.', same: 'Dün aynı saatle aynı.',
+    trendNote: 'Daha az doz iyiye gidişin işareti olabilir, ama çocuğun nasıl olduğunu göstermez. Çocuğa bakın: içiyor mu, çiş yapıyor mu, oynayacak gücü var mı? Emin değilseniz 1177’yi arayın.',
     n1: '<b>Dozu her zaman çocuğun kilosuna ve kutudaki bilgiye göre kontrol edin.</b> Alvedon 24 mg/ml (FASS): 10–15 kg için 5 ml, 15–20 kg için 7,5 ml, 4–6 saatte bir, günde en fazla 4 kez. Nurofen 40 mg/ml: 10–15 kg için 2,5 ml (16–19 kg için 3,75 ml), yaklaşık 6–8 saatte bir, günde en fazla 3 kez.',
     nOdd: 'Not: {t} tarihinde {v} Alvedon yazılmış. Bu, kutudaki basamakların (5 ml ve 7,5 ml) arasında – kiloya göre kontrol edin.',
     n2: 'Alvedon ve Nurofen’i dönüşümlü ya da birlikte vermeden önce <b>1177’yi arayın veya doktora danışın.</b> Ateş devam ederse ya da çocuk kötüleşirse de arayın.',
@@ -342,6 +354,24 @@ function renderCards() {
   }
 }
 
+function renderTrend() {
+  const box = $('trend'), now = Date.now();
+  box.replaceChildren(el('h2', { text: t('trend') }));
+  const days = el('div', { class: 'trend-days' });
+  for (let i = 2; i >= 0; i--) {
+    const ts = now - i * 24 * H, key = dayKey(ts);
+    const list = doses.filter((d) => dayKey(d.t) === key && d.t <= now);
+    const a = list.filter((d) => d.med === 'alvedon').length;
+    days.append(el('div', null, el('span', { text: i === 0 ? fDay(ts) + ' (' + t('today') + ')' : fDay(ts) }), el('b', { text: String(list.length) }), el('span', { text: 'A ' + a + ' · N ' + (list.length - a) })));
+  }
+  const todayStart = localToTs(dayKey(now), '00:00'), yStart = localToTs(dayKey(now - 24 * H), '00:00');
+  const a = doses.filter((d) => d.t >= todayStart && d.t <= now).length;
+  const b = doses.filter((d) => d.t >= yStart && d.t <= now - 24 * H).length;
+  const diff = a - b;
+  box.append(days, el('p', { class: 'trend-line', text: t('soFar', { a, b }) + ' ' + (diff < 0 ? t('fewer', { n: -diff }) : diff > 0 ? t('more', { n: diff }) : t('same')) }),
+    el('p', { class: 'trend-note', text: t('trendNote') }));
+}
+
 function renderNote() {
   const n = $('note');
   n.replaceChildren();
@@ -389,7 +419,7 @@ function applyLang() {
   $('fDose').placeholder = t('dosePh');
   renderAll();
 }
-function renderAll() { renderCards(); renderNote(); renderRows(); renderSync(); }
+function renderAll() { renderCards(); renderTrend(); renderNote(); renderRows(); renderSync(); }
 
 /* ---------- toast ---------- */
 let toastTimer = 0;
@@ -553,7 +583,7 @@ $('printBtn').addEventListener('click', () => window.print());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); if (!timeEdited) setNowInForm(); } });
 window.addEventListener('online', load);
 window.addEventListener('hashchange', () => { const c = cleanCode(location.hash); if (c && c !== code) start(c); });
-setInterval(() => { if (!document.hidden && code) { renderCards(); renderSync(); } }, 15000);
+setInterval(() => { if (!document.hidden && code) { renderCards(); renderTrend(); renderSync(); } }, 15000);
 setInterval(() => { if (!document.hidden && code) load(); }, 20000);
 setInterval(() => { if (!timeEdited && !document.hidden) setNowInForm(); }, 30000);
 
