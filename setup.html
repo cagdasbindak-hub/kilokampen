@@ -143,6 +143,10 @@ create table if not exists kk_fast_sent (
 );
 -- Each coach question carries a one-time code, so it can be answered straight from the notification.
 alter table kk_fast_sent add column if not exists code uuid not null default gen_random_uuid();
+-- When it went out (2026-12-21, for kk_own_time). Added without a default first: rows from before keep null, since nobody
+-- knows their time; only then does every new row get now().
+alter table kk_fast_sent add column if not exists at timestamptz;
+alter table kk_fast_sent alter column at set default now();
 -- The language the person uses the app in (sv, en, tr); notifications are written in it (owner 2026-11-12).
 alter table kk_members add column if not exists lang text not null default 'sv';
 alter table kk_fast_days enable row level security;
@@ -327,6 +331,9 @@ begin
     'fast', json_build_object('since', me.fast_since, 'tone', me.fast_tone, 'end', me.fast_end),
     -- What the coach sees for each person in the group today (the group sees it all, like everything else).
     'watch', (select coalesce(jsonb_object_agg(m.id, kk_watch(m.id)), '{}'::jsonb) from kk_members m where m.group_id = g.id),
+    -- Only for me (2026-12-21): when the coach writes to me today, and whether that is my own time or the standard one. Never
+    -- for anyone else: nobody sees when a colleague is up.
+    'coachAt', json_build_object('at', kk_coach_time(me.id), 'own', kk_own_time(me.id) is not null),
     -- Whoever the coach needs the group's help with (gone, old version, no notifications, no app).
     'help', kk_help(g.id),
     'settings', json_build_object('groupName', g.name, 'startDate', g.start_date, 'endDate', g.end_date,
@@ -518,8 +525,22 @@ end $$;
 
 -- Training days (suggested by a member 2026-11-16): tick the days you trained and what you did. The same list as
 -- WORKOUTS in src/logic.ts. Ticking again takes it away. The first tick of a day is told to the rest of the group, once.
+-- New kinds at the end ('ski' 2026-12-21, a member asked for it on 2026-12-14).
 create or replace function kk_workout_kinds() returns text[]
-language sql immutable as $$ select array['gym','run','swim','pingis','bike','ball','walk','other','taichi'] $$;
+language sql immutable as $$ select array['gym','run','swim','pingis','bike','ball','walk','other','taichi','ski'] $$;
+-- Each kind as it stands in the coach's sentence "Du har … 16 gånger" (sv, en, tr), the same words as `workoutDid` in
+-- src/i18n.ts (scripts/test-coach.mjs compares them).
+create or replace function kk_workout_names() returns jsonb
+language sql immutable as $$ select '{"gym":["kört gym", "been to the gym", "spor salonuna gittin"],
+  "run":["sprungit", "gone running", "koştun"],
+  "swim":["simmat", "been swimming", "yüzdün"],
+  "pingis":["spelat bordtennis", "played table tennis", "masa tenisi oynadın"],
+  "bike":["cyklat", "been cycling", "bisiklete bindin"],
+  "ball":["spelat boll", "played ball", "top oynadın"],
+  "walk":["gått", "gone walking", "yürüdün"],
+  "other":["tränat", "trained", "antrenman yaptın"],
+  "taichi":["kört tai chi", "done tai chi", "tai chi yaptın"],
+  "ski":["åkt skidor", "been skiing", "kayak yaptın"]}'::jsonb $$;
 
 create or replace function kk_toggle_workout(p_token uuid, p_kind text, p_date date) returns json
 language plpgsql security definer set search_path = public as $$
@@ -1285,8 +1306,9 @@ declare
   i int := 1 + extract(doy from l)::int % 3;
   m kk_members; open boolean; hard boolean; g text; c uuid;
 begin
-  -- 'chain:&lt;chain&gt;:&lt;target&gt;' marks group news that goes out once per person, chain and target: kept for good.
-  delete from kk_fast_sent where day &lt; l - 14 and kind not like 'chain:%';
+  -- 'chain:&lt;chain&gt;:&lt;target&gt;' marks group news that goes out once per person, chain and target: kept for good. The rest is
+  -- kept for six weeks: kk_own_time looks up to five weeks back.
+  delete from kk_fast_sent where day &lt; l - 42 and kind not like 'chain:%';
   for m in select * from kk_members where fast_on loop
     hard := m.fast_tone &lt;&gt; 'soft';
     g := kk_hhmm(m.fast_goal);
@@ -1429,6 +1451,9 @@ end $$;
 -- me" to 3+ challenges in the last week; chfav when favourites from 3+ days ago got no tick for 3 days; habit first, when a
 -- challenge done 5+ times and on 3+ of the seven days before the last three got no tick in the last three, owner 2026-11-25:
 -- "så den blir en vana", same rule as the app's habit steps in src/logic.ts), nostop (no evening stop).
+-- And one item ONLY in the person's own notification (p_notify), never in kk_state, so never in the team list (2026-12-21):
+-- train, someone with a main kind of training (4+ training days in the last 56, half of them or more that kind) whose last
+-- training was exactly 4, 7, 10 or 14 days ago. Same rule as trainItem in src/logic.ts.
 -- p_notify: for the daily notification some reminders only come on certain weekdays, so nobody gets the same one every
 -- day; the app (p_notify false) shows everything that is true now.
 create or replace function kk_watch(p_member uuid, p_now timestamptz default now(), p_notify boolean default false) returns jsonb
@@ -1439,7 +1464,7 @@ declare
   l date := kk_day(p_now);
   dow int := extract(isodow from (p_now at time zone 'Europe/Stockholm'))::int;
   r jsonb := '[]'::jsonb; nos int; logged int; avg_steps int; seen date; said_no int; ticked boolean;
-  hab_id text; hab_n int;
+  hab_id text; hab_n int; tr_of int; tr_last date; tr_kind text; tr_n int;
 begin
   select * into m from kk_members where id = p_member;
   -- Peace on the day someone joins, and nothing after the end of the competition.
@@ -1457,6 +1482,18 @@ begin
   if m.fast_on then
     select count(*) into nos from kk_fast_days f where f.member_id = m.id and f.day between l - 3 and l - 1 and f.result = 'no';
     if nos &gt;= 2 then r := r || jsonb_build_array(jsonb_build_object('k', 'eat', 'n', nos, 'stop', m.fast_goal)); end if;
+  end if;
+  if p_notify then
+    select count(distinct w.date), max(w.date) into tr_of, tr_last from kk_workouts w
+      where w.member_id = m.id and w.date between d - 55 and d and w.kind = any (kk_workout_kinds());
+    if tr_of &gt;= 4 and d - tr_last in (4, 7, 10, 14) then
+      select w.kind, count(distinct w.date) into tr_kind, tr_n from kk_workouts w
+        where w.member_id = m.id and w.date between d - 55 and d and w.kind = any (kk_workout_kinds())
+        group by w.kind order by 2 desc, array_position(kk_workout_kinds(), w.kind) limit 1;
+      if tr_n * 2 &gt;= tr_of then
+        r := r || jsonb_build_array(jsonb_build_object('k', 'train', 'c', tr_kind, 'n', tr_n, 'days', d - tr_last));
+      end if;
+    end if;
   end if;
   select count(*), coalesce(round(avg(s.steps)), 0)::int into logged, avg_steps
     from kk_steps s where s.member_id = m.id and s.date between d - 3 and d - 1;
@@ -1506,9 +1543,15 @@ declare
   s text := kk_hhmm(coalesce((p_item-&gt;&gt;'stop')::int, 0));
   a int := coalesce((p_item-&gt;&gt;'avg')::int, 0);
   goal int := coalesce((p_item-&gt;&gt;'goal')::int, 0);
+  did jsonb := kk_workout_names() -&gt; coalesce(p_item-&gt;&gt;'c', '');
+  days text := p_item-&gt;&gt;'days';
 begin
   if p_item is null then return null; end if;
   return case p_item-&gt;&gt;'k'
+    when 'train' then kk_msg(
+      'Var tog träningen vägen?', 'Du har ' || (did-&gt;&gt;0) || ' ' || n || ' gånger på åtta veckor. Nu ' || days || ' dagar utan träning. Orkar du inte, eller? Ett pass i dag.',
+      'Where did the training go?', 'You have ' || (did-&gt;&gt;1) || ' ' || n || ' times in eight weeks. Now ' || days || ' days without training. Too tired, or what? One session today.',
+      'Antrenman nereye kayboldu?', 'Sekiz haftada ' || n || ' kez ' || (did-&gt;&gt;2) || '. Şimdi ' || days || ' gündür antrenman yok. Gücün mü yetmiyor yoksa? Bugün bir antrenman.')
     when 'quiet' then kk_msg(
       'Var är du?', n || ' dagar utan att du har öppnat appen. Jag ser det. Öppna den nu och visa att du är kvar.',
       'Where are you?', n || ' days without opening the app. I see it. Open it now and show you are still in.',
@@ -1556,23 +1599,84 @@ begin
   end;
 end $$;
 
--- Every afternoon (pg_cron, 15:00 UTC): one notification per person, about the most important thing. At most one a day.
+-- The coach writes at the person's own time (owner 2026-12-05: the app follows what people do; the rules from two independent
+-- reviewers, 2026-12-21). Minutes of the Swedish day when someone usually writes something in the app, half an hour before;
+-- null when not enough is known. Only data from before this week's Monday 00:00, so the time only changes on Mondays:
+-- the 28 days before it, what was saved on its own day (steps, ticks, training), the first entry of each day. Not counted:
+-- times from before 2026-12-04 06:00 (rows from before the chains got 12:00 as a placeholder), and what was saved within an
+-- hour after a notification from the coach (else the coach would follow its own echo). It takes 7 such days, at least half
+-- of them inside one two-hour span; the time is the median inside that span.
+create or replace function kk_own_time(p_member uuid, p_now timestamptz default now()) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare
+  mon date := date_trunc('week', p_now at time zone 'Europe/Stockholm')::date;
+  mins int[]; span int[]; best int[] := '{}'; x int;
+begin
+  select array_agg(f.m order by f.m) into mins from (
+    select distinct on (e.day) (extract(hour from e.t) * 60 + extract(minute from e.t))::int as m
+    from (
+      select s.date as day, s.saved_at at time zone 'Europe/Stockholm' as t from kk_steps s where s.member_id = p_member
+      union all select c.date, c.saved_at at time zone 'Europe/Stockholm' from kk_checks c where c.member_id = p_member
+      union all select w.date, w.created_at at time zone 'Europe/Stockholm' from kk_workouts w where w.member_id = p_member
+    ) e
+    where e.t::date = e.day and e.day between mon - 28 and mon - 1 and e.t &gt;= timestamp '2026-12-04 06:00'
+      and not exists (
+        select 1 from (
+          select coalesce(n.at at time zone 'Europe/Stockholm', n.day + case n.kind when 'ask' then time '08:00' when 'nag' then time '12:00'
+            when 'watch' then time '16:00' when 'chain' then time '19:00' end) as at
+          from kk_fast_sent n where n.member_id = p_member and n.kind in ('ask', 'nag', 'warn', 'watch', 'chain') and n.day between e.day - 1 and e.day
+        ) n where e.t &gt;= n.at and e.t &lt;= n.at + interval '60 minutes')
+    order by e.day, e.t
+  ) f;
+  if coalesce(cardinality(mins), 0) &lt; 7 then return null; end if;
+  foreach x in array mins loop
+    select array_agg(v order by v) into span from unnest(mins) v where v between x and x + 120;
+    if cardinality(span) &gt; cardinality(best) then best := span; end if;
+  end loop;
+  if cardinality(best) * 2 &lt; cardinality(mins) then return null; end if;
+  return round(((select percentile_cont(0.5) within group (order by v) from unnest(best) v)::numeric - 30) / 30)::int * 30;
+end $$;
+
+-- When the coach writes to someone today: their own time, held between 07:00 (Saturday and Sunday 09:00) and 20:30, else
+-- 16:00. Never within half an hour of the coach's messages at fixed times: after the morning question (08:00) and its reminder (12:00),
+-- before the chain warning (kk_chain_tick, 18:00 UTC = 19:00 in winter, 20:00 in summer).
+create or replace function kk_coach_time(p_member uuid, p_now timestamptz default now()) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare
+  t int := kk_own_time(p_member, p_now); weekend boolean := extract(isodow from p_now at time zone 'Europe/Stockholm') &gt;= 6;
+  chain int := extract(hour from ((p_now at time zone 'Europe/Stockholm')::date + time '18:00') at time zone 'UTC' at time zone 'Europe/Stockholm') * 60;
+begin
+  if t is null then return 960; end if;
+  t := least(greatest(t, case when weekend then 540 else 420 end), 1230);
+  return case when abs(t - 480) &lt; 30 then 510 when abs(t - 720) &lt; 30 then 750 when abs(t - chain) &lt; 30 then chain - 30 else t end;
+end $$;
+
+-- Every 15 minutes (pg_cron 'kk-coach-watch'): one notification per person, about the most important thing, to those whose
+-- time (kk_coach_time) has come and is not more than an hour ago. At most one a day.
 create or replace function kk_watch_tick(p_now timestamptz default now()) returns int
 language plpgsql security definer set search_path = public as $$
-declare m kk_members; w jsonb; d date := (p_now at time zone 'Europe/Stockholm')::date; c uuid; n int := 0;
+declare
+  m kk_members; w jsonb; c uuid; n int := 0;
+  t timestamp := p_now at time zone 'Europe/Stockholm';
+  d date := t::date;
+  mins int := extract(hour from t)::int * 60 + extract(minute from t)::int;
 begin
   for m in select * from kk_members order by created_at loop
+    continue when exists (select 1 from kk_fast_sent where member_id = m.id and day = d and kind = 'watch');
+    continue when mins - kk_coach_time(m.id, p_now) not between 0 and 60;
     w := kk_watch(m.id, p_now, true);
     continue when jsonb_array_length(w) = 0;
     insert into kk_fast_sent (member_id, day, kind) values (m.id, d, 'watch') on conflict do nothing returning code into c;
     continue when c is null;
-    -- Challenge reminders open the challenges, eating (evening stop) the fasting page, everything else the coach.
+    -- Challenge and training reminders open the challenges, eating (evening stop) the fasting page, everything else the
+    -- coach (noteGoes in src/logic.ts).
     perform kk_push_i18n(array[m.id], kk_watch_msg(w -&gt; 0),
-      case when w -&gt; 0 -&gt;&gt; 'k' in ('challenge', 'chno', 'chfav', 'habit') then 'utmaningar' when w -&gt; 0 -&gt;&gt; 'k' in ('eat', 'nostop') then 'fasta' else 'coach' end, 'coach-watch');
+      case when w -&gt; 0 -&gt;&gt; 'k' in ('challenge', 'chno', 'chfav', 'habit', 'train') then 'utmaningar' when w -&gt; 0 -&gt;&gt; 'k' in ('eat', 'nostop') then 'fasta' else 'coach' end, 'coach-watch');
     n := n + 1;
   end loop;
   return n;
 end $$;
+revoke all on function kk_own_time(uuid, timestamptz), kk_coach_time(uuid, timestamptz), kk_workout_names() from public, anon, authenticated;
 revoke all on function kk_watch(uuid, timestamptz, boolean), kk_watch_msg(jsonb), kk_watch_tick(timestamptz) from public, anon, authenticated;
 
 -- ---------- app version (owner 2026-11-12) ----------
@@ -2033,8 +2137,9 @@ begin
     perform cron.schedule('kk-weekly-winner', '10 5 * * 1', 'select public.kk_close_all_weeks()');
     -- Every five minutes: the coach's Kvällsstopp notifications (each goes out once per person and day).
     perform cron.schedule('kk-fast-coach', '*/5 * * * *', 'select public.kk_fast_tick()');
-    -- Every afternoon 15:00 UTC (16:00 or 17:00 in Sweden): the coach's one follow-up per person (kk_watch).
-    perform cron.schedule('kk-coach-watch', '0 15 * * *', 'select public.kk_watch_tick()');
+    -- Every 15 minutes: the coach's one follow-up per person and day (kk_watch), at the person's own time (kk_coach_time).
+    -- The same job name as the old daily one (0 15 * * *): cron.schedule replaces its schedule.
+    perform cron.schedule('kk-coach-watch', '*/15 * * * *', 'select public.kk_watch_tick()');
     -- Weekdays 08:30 UTC (09:30 or 10:30 in Sweden): the coach asks the group to help with whoever is missing (kk_help).
     perform cron.schedule('kk-coach-help', '30 8 * * 1-5', 'select public.kk_help_tick()');
     -- Every day 18:00 UTC (19:00 or 20:00 in Sweden): the chains that break tonight (kk_chain_tick).
