@@ -246,7 +246,7 @@ const T = {
     sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
     nextGuide: 'Nästa dos (riktmärke)', about: 'ca {t}', nowOk: 'kan ges nu', tomorrow: 'i morgon bitti',
     course: 'Antibiotika · enligt recept', courseSub: 'penicillin · {dose} × {n} per dag i {days} dagar', todayOf: 'I dag: {a} av {b}', courseTotal: 'Totalt {a} av {b} doser · dag {d}', courseNone: 'Kuren har inte startat. Logga första dosen.', left: '{n} kvar i dag', dayDone: 'Dagens doser är givna', courseDone: 'Kuren är klar: alla {n} doser givna', courseBar: 'Kuren', fullDay: 'Kåvepenin är redan loggad {n} gånger i dag. Spara ändå?', sumCourse: 'i dag {a}/{b} · kuren {c}/{d}',
-    n3: '<b>Kåvepenin:</b> följ etiketten från apoteket (här inlagt: 10 ml 3 gånger per dag i 5 dagar). Riktmärket räknar ca 8 timmar mellan doserna (3 jämnt över dagen); bipacksedeln anger inget fast intervall. Ge inte dubbel dos om en dos glöms. Ge hela kuren om inte läkaren säger något annat. Ring 1177 vid utslag, svullnad eller svårt att andas.',
+    n3: '<b>Kåvepenin:</b> följ etiketten från apoteket (här inlagt: 10 ml 3 gånger per dag i 5 dagar). Riktmärket räknar ca 8 timmar mellan doserna och lägger ingen dos på natten (kl. 22–07), utom första natten; bipacksedeln anger inget fast intervall. Ge inte dubbel dos om en dos glöms. Ge hela kuren om inte läkaren säger något annat. Ring 1177 vid utslag, svullnad eller svårt att andas.',
     epNow: 'Den här sjukperioden', day: 'Dag {n}', prev: 'förra gången: {n}', epPast: 'Tidigare sjukperioder', epSum: '{d} dagar · {n} doser', noCurrent: 'Ingen pågående sjukperiod (ingen dos på 3 dagar).', epHint: 'En sjukperiod avslutas och sparas här när ingen dos har getts på 3 dagar.',
     trend: 'Doser per dag', today: 'i dag', soFar: 'Hittills i dag: {a} doser. Samma tid i går: {b}.', fewer: '{n} färre än i går vid samma tid.', more: '{n} fler än i går vid samma tid.', same: 'Lika många som i går vid samma tid.',
     trendNote: 'Färre doser kan vara ett tecken på att det går åt rätt håll, men säger inte hur barnet mår. Titta på barnet: dricker hon, kissar hon, orkar hon leka? Ring 1177 om du är osäker.',
@@ -273,7 +273,7 @@ const T = {
     sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
     nextGuide: 'Sonraki doz (yaklaşık)', about: 'yaklaşık {t}', nowOk: 'şimdi verilebilir', tomorrow: 'yarın sabah',
     course: 'Antibiyotik · reçeteye göre', courseSub: 'penisilin · {days} gün boyunca günde {n} kez {dose}', todayOf: 'Bugün: {a} / {b}', courseTotal: 'Toplam {a} / {b} doz · {d}. gün', courseNone: 'Kür başlamadı. İlk dozu kaydedin.', left: 'Bugün {n} doz kaldı', dayDone: 'Bugünün dozları verildi', courseDone: 'Kür bitti: {n} dozun hepsi verildi', courseBar: 'Kür', fullDay: 'Kåvepenin bugün zaten {n} kez kaydedildi. Yine de kaydedilsin mi?', sumCourse: 'bugün {a}/{b} · kür {c}/{d}',
-    n3: '<b>Kåvepenin:</b> eczanenin etiketine uyun (buraya girilen: 5 gün boyunca günde 3 kez 10 ml). Yaklaşık saat, dozlar arasında 8 saat sayar (günde 3 doz, eşit aralıklı); prospektüste sabit bir aralık yazmıyor. Bir doz unutulursa çift doz vermeyin. Doktor başka bir şey demedikçe kürü tamamlayın. Döküntü, şişme veya nefes darlığı olursa 1177’yi arayın.',
+    n3: '<b>Kåvepenin:</b> eczanenin etiketine uyun (buraya girilen: 5 gün boyunca günde 3 kez 10 ml). Yaklaşık saat, dozlar arasında 8 saat sayar ve ilk gece dışında geceye (22–07) doz koymaz; prospektüste sabit bir aralık yazmıyor. Bir doz unutulursa çift doz vermeyin. Doktor başka bir şey demedikçe kürü tamamlayın. Döküntü, şişme veya nefes darlığı olursa 1177’yi arayın.',
     epNow: 'Bu hastalık dönemi', day: '{n}. gün', prev: 'önceki sefer: {n}', epPast: 'Önceki hastalık dönemleri', epSum: '{d} gün · {n} doz', noCurrent: 'Devam eden hastalık dönemi yok (3 gündür doz verilmedi).', epHint: '3 gün doz verilmezse hastalık dönemi kapanır ve burada saklanır.',
     trend: 'Günlük doz sayısı', today: 'bugün', soFar: 'Bugün şu ana kadar: {a} doz. Dün aynı saatte: {b}.', fewer: 'Dün aynı saate göre {n} daha az.', more: 'Dün aynı saate göre {n} daha fazla.', same: 'Dün aynı saatle aynı.',
     trendNote: 'Daha az doz iyiye gidişin işareti olabilir, ama çocuğun nasıl olduğunu göstermez. Çocuğa bakın: içiyor mu, çiş yapıyor mu, oynayacak gücü var mı? Emin değilseniz 1177’yi arayın.',
@@ -344,6 +344,21 @@ function courseStatus(med, now, list) {
   const today = all.filter((d) => dayNum(d.t) === dayNum(now)).length;
   return { m, total: all.length, today, day: all.length ? dayNum(now) - dayNum(all[0].t) + 1 : 0, last: all.length ? all[all.length - 1].t : 0 };
 }
+// Approximate next time: about 8 h after the last dose, never at night (22:00-07:00) except the course's first night.
+function courseDue(med, list) {
+  const m = MEDS[med], all = (list || doses).filter((d) => d.med === med).sort((a, b) => a.t - b.t);
+  if (!all.length) return 0;
+  const last = all[all.length - 1].t, first = all[0].t, base = last + 8 * H;
+  const mins = (ts) => { const p = tzParts(ts); return +p.hour * 60 + +p.minute; };
+  const night = (ts) => mins(ts) > 22 * 60 || mins(ts) < 7 * 60;
+  const onLastDay = all.filter((d) => dayNum(d.t) === dayNum(last)).length;
+  const firstNight = base > localToTs(dayKey(first), '22:00') && base < localToTs(dayKey(first + 24 * H), '07:00');
+  if (onLastDay < m.perDay && (!night(base) || firstNight)) return base;
+  const cap = localToTs(dayKey(last), '22:00');
+  if (onLastDay < m.perDay && last + 6 * H <= cap) return cap;
+  const sameMorning = localToTs(dayKey(last), '07:00');
+  return last < sameMorning ? sameMorning : localToTs(dayKey(last + 24 * H), '07:00');
+}
 function courseCard(med, now) {
   const c = courseStatus(med, now), m = c.m, card = el('div', { class: 'card dose ' + med });
   card.append(el('div', { class: 'lbl', text: t('course') }), el('div', { class: 'name', text: m.name }),
@@ -360,8 +375,8 @@ function courseCard(med, now) {
     const facts = el('dl', { class: 'facts' });
     facts.append(fact(t('last'), fDayTime(c.last) + ' · ' + t('ago', { d: fDur(now - c.last) })));
     if (c.total < m.total) {
-      const due = c.last + 8 * H;
-      facts.append(fact(t('nextGuide'), c.today >= m.perDay ? t('tomorrow') : now >= due ? t('nowOk') : t('about', { t: fTime(due) }) + ' · ' + t('inTime', { d: fDur(due - now) })));
+      const due = courseDue(med);
+      facts.append(fact(t('nextGuide'), now >= due ? t('nowOk') : t('about', { t: dayNum(due) === dayNum(now) ? fTime(due) : fDayTime(due) }) + ' · ' + t('inTime', { d: fDur(due - now) })));
     }
     facts.append(fact(t('courseBar'), pips));
     card.append(facts);
