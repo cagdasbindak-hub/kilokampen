@@ -98,6 +98,13 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
 .trend-days div{background:var(--soft);border-radius:10px;padding:8px;text-align:center;min-width:0}
 .trend-days b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
 .trend-days span{font-size:11.5px;color:var(--muted);display:block}
+.trend-days .prev{color:var(--ink);font-weight:700;margin-top:2px}
+.trend-sub{font-size:13px;color:var(--muted);margin:-4px 0 10px}
+.trend-h{margin:14px 0 8px}
+.ep{border-top:1px solid var(--line);padding:8px 0}
+.ep summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;min-height:36px;list-style-position:outside}
+.ep summary span{font-size:12.5px;color:var(--muted)}
+.ep .trend-days{margin:8px 0 2px}
 .trend-line{font-weight:700;margin:0 0 6px}
 .trend-note{font-size:12.5px;color:var(--muted);margin:0}
 .empty{padding:18px 4px;color:var(--muted);text-align:center;font-size:13px}
@@ -226,6 +233,7 @@ const T = {
     foot: 'Appen räknar bara på tider. Den ersätter inte råd från vården.',
     gateTitle: 'Familjekod', gateText: 'Öppna länken du fick, eller skriv familjekoden här.', gateLabel: 'Kod', gateBtn: 'Öppna', gateBad: 'Fel kod. Försök igen.',
     sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
+    epNow: 'Den här sjukperioden', day: 'Dag {n}', prev: 'förra gången: {n}', epPast: 'Tidigare sjukperioder', epSum: '{d} dagar · {n} doser', noCurrent: 'Ingen pågående sjukperiod (ingen dos på 3 dagar).', epHint: 'En sjukperiod avslutas och sparas här när ingen dos har getts på 3 dagar.',
     trend: 'Doser per dag', today: 'i dag', soFar: 'Hittills i dag: {a} doser. Samma tid i går: {b}.', fewer: '{n} färre än i går vid samma tid.', more: '{n} fler än i går vid samma tid.', same: 'Lika många som i går vid samma tid.',
     trendNote: 'Färre doser kan vara ett tecken på att det går åt rätt håll, men säger inte hur barnet mår. Titta på barnet: dricker hon, kissar hon, orkar hon leka? Ring 1177 om du är osäker.',
     n1: '<b>Kontrollera alltid dosen mot barnets vikt och förpackningen.</b> Alvedon 24 mg/ml enligt FASS: 5 ml vid 10–15 kg, 7,5 ml vid 15–20 kg, var 4–6:e timme, högst 4 gånger per dygn. Nurofen 40 mg/ml: 2,5 ml vid 10–15 kg (3,75 ml vid 16–19 kg), ungefär var 6–8:e timme, högst 3 gånger per dygn.',
@@ -249,6 +257,7 @@ const T = {
     foot: 'Uygulama yalnızca saatleri hesaplar. Sağlık personelinin tavsiyesinin yerini tutmaz.',
     gateTitle: 'Aile kodu', gateText: 'Size gönderilen bağlantıyı açın veya aile kodunu buraya yazın.', gateLabel: 'Kod', gateBtn: 'Aç', gateBad: 'Kod yanlış. Tekrar deneyin.',
     sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
+    epNow: 'Bu hastalık dönemi', day: '{n}. gün', prev: 'önceki sefer: {n}', epPast: 'Önceki hastalık dönemleri', epSum: '{d} gün · {n} doz', noCurrent: 'Devam eden hastalık dönemi yok (3 gündür doz verilmedi).', epHint: '3 gün doz verilmezse hastalık dönemi kapanır ve burada saklanır.',
     trend: 'Günlük doz sayısı', today: 'bugün', soFar: 'Bugün şu ana kadar: {a} doz. Dün aynı saatte: {b}.', fewer: 'Dün aynı saate göre {n} daha az.', more: 'Dün aynı saate göre {n} daha fazla.', same: 'Dün aynı saatle aynı.',
     trendNote: 'Daha az doz iyiye gidişin işareti olabilir, ama çocuğun nasıl olduğunu göstermez. Çocuğa bakın: içiyor mu, çiş yapıyor mu, oynayacak gücü var mı? Emin değilseniz 1177’yi arayın.',
     n1: '<b>Dozu her zaman çocuğun kilosuna ve kutudaki bilgiye göre kontrol edin.</b> Alvedon 24 mg/ml (FASS): 10–15 kg için 5 ml, 15–20 kg için 7,5 ml, 4–6 saatte bir, günde en fazla 4 kez. Nurofen 40 mg/ml: 10–15 kg için 2,5 ml (16–19 kg için 3,75 ml), yaklaşık 6–8 saatte bir, günde en fazla 3 kez.',
@@ -354,22 +363,62 @@ function renderCards() {
   }
 }
 
-function renderTrend() {
-  const box = $('trend'), now = Date.now();
-  box.replaceChildren(el('h2', { text: t('trend') }));
-  const days = el('div', { class: 'trend-days' });
-  for (let i = 2; i >= 0; i--) {
-    const ts = now - i * 24 * H, key = dayKey(ts);
-    const list = doses.filter((d) => dayKey(d.t) === key && d.t <= now);
-    const a = list.filter((d) => d.med === 'alvedon').length;
-    days.append(el('div', null, el('span', { text: i === 0 ? fDay(ts) + ' (' + t('today') + ')' : fDay(ts) }), el('b', { text: String(list.length) }), el('span', { text: 'A ' + a + ' · N ' + (list.length - a) })));
+const dayNum = (ts) => { const p = tzParts(ts); return Math.round(Date.UTC(+p.year, +p.month - 1, +p.day) / 864e5); };
+const GAP = 72 * H;   // three days without a dose closes a sickness period
+function episodes(now) {
+  const list = doses.filter((d) => d.t <= now).sort((x, y) => x.t - y.t), eps = [];
+  for (const d of list) {
+    const cur = eps[eps.length - 1];
+    if (!cur || d.t - cur.last >= GAP) eps.push({ first: d.t, last: d.t, items: [d] });
+    else { cur.items.push(d); cur.last = d.t; }
   }
-  const todayStart = localToTs(dayKey(now), '00:00'), yStart = localToTs(dayKey(now - 24 * H), '00:00');
-  const a = doses.filter((d) => d.t >= todayStart && d.t <= now).length;
-  const b = doses.filter((d) => d.t >= yStart && d.t <= now - 24 * H).length;
-  const diff = a - b;
-  box.append(days, el('p', { class: 'trend-line', text: t('soFar', { a, b }) + ' ' + (diff < 0 ? t('fewer', { n: -diff }) : diff > 0 ? t('more', { n: diff }) : t('same')) }),
-    el('p', { class: 'trend-note', text: t('trendNote') }));
+  for (const e of eps) {
+    e.open = now - e.last < GAP;
+    const d0 = dayNum(e.first), d1 = e.open ? dayNum(now) : dayNum(e.last);
+    e.days = [];
+    for (let i = d0; i <= d1; i++) e.days.push({ n: 0, a: 0, ts: 0 });
+    for (const d of e.items) { const day = e.days[dayNum(d.t) - d0]; day.n++; if (d.med === 'alvedon') day.a++; if (!day.ts) day.ts = d.t; }
+    e.days.forEach((day, i) => { if (!day.ts) day.ts = e.first + i * 24 * H; });
+    e.total = e.items.length; e.alv = e.items.filter((d) => d.med === 'alvedon').length;
+  }
+  return eps;
+}
+function dayChips(e, prev, now) {
+  const box = el('div', { class: 'trend-days' });
+  e.days.forEach((day, i) => {
+    const today = e.open && i === e.days.length - 1 && dayNum(day.ts) === dayNum(now);
+    const c = el('div', null, el('span', { text: t('day', { n: i + 1 }) + ' · ' + fDay(day.ts) + (today ? ' (' + t('today') + ')' : '') }),
+      el('b', { text: String(day.n) }), el('span', { text: 'A ' + day.a + ' · N ' + (day.n - day.a) }));
+    if (prev && prev.days[i]) c.append(el('span', { class: 'prev', text: t('prev', { n: prev.days[i].n }) }));
+    box.append(c);
+  });
+  return box;
+}
+function renderTrend() {
+  const box = $('trend'), now = Date.now(), eps = episodes(now);
+  box.replaceChildren(el('h2', { text: t('trend') }));
+  const cur = eps.length && eps[eps.length - 1].open ? eps[eps.length - 1] : null;
+  const past = cur ? eps.slice(0, -1) : eps;
+  if (cur) {
+    box.append(el('p', { class: 'trend-sub', text: t('epNow') + ' · ' + t('epSum', { d: cur.days.length, n: cur.total }) }));
+    box.append(dayChips(cur, past[past.length - 1], now));
+    const todayStart = localToTs(dayKey(now), '00:00'), yStart = localToTs(dayKey(now - 24 * H), '00:00');
+    const a = doses.filter((d) => d.t >= todayStart && d.t <= now).length;
+    const b = doses.filter((d) => d.t >= yStart && d.t <= now - 24 * H).length;
+    const diff = a - b;
+    box.append(el('p', { class: 'trend-line', text: t('soFar', { a, b }) + ' ' + (diff < 0 ? t('fewer', { n: -diff }) : diff > 0 ? t('more', { n: diff }) : t('same')) }));
+  } else box.append(el('p', { class: 'trend-line', text: t('noCurrent') }));
+  box.append(el('p', { class: 'trend-note', text: t('trendNote') }));
+  if (past.length) {
+    box.append(el('h2', { class: 'trend-h', text: t('epPast') }));
+    for (const e of [...past].reverse()) {
+      const range = fDay(e.first) + (dayNum(e.last) !== dayNum(e.first) ? ' – ' + fDay(e.last) : '') + ' ' + tzParts(e.first).year;
+      const det = el('details', { class: 'ep' }, el('summary', null, el('b', { text: range }), el('span', { text: t('epSum', { d: e.days.length, n: e.total }) + ' · A ' + e.alv + ' · N ' + (e.total - e.alv) })));
+      det.append(dayChips(e, null, now));
+      box.append(det);
+    }
+  }
+  box.append(el('p', { class: 'trend-note', text: t('epHint') }));
 }
 
 function renderNote() {
