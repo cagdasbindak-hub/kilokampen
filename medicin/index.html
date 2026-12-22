@@ -54,6 +54,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .slots li.done{background:var(--soft);color:var(--muted)}
 .slots li.next{border-color:var(--c);background:var(--cb);color:var(--c)}
 .slots-then{font-size:12.5px;color:var(--muted);margin-top:6px}
+.alarm{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.alarm .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.alarm .btn{flex:1;min-width:0}
+.alarm .on{font-weight:800;color:var(--ok)}
+.alarm p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
 .badge.todo{background:var(--cb);color:var(--c)}
 .dose.alvedon{--c:var(--alv);--cb:var(--alv-bg)} .dose.nurofen{--c:var(--nur);--cb:var(--nur-bg)}
 .dose .lbl{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
@@ -225,6 +230,7 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
 const SB_URL = 'https://clyjtccbgcxgrlcjcfyi.supabase.co';
 const SB_KEY = 'sb_publishable_dRDrHzBZUimrcNudShAMfA_bcva8wv0';
 const TZ = 'Europe/Stockholm';
+const VAPID_PUB = 'BE8_OIbofPSz6VAR5tMCmkoqtAvvDfYPyezJHBNpzxg8M3Be7fsPW4FZfgh9v6oKfsUBTjMaTXnmUIUyRlq3IkY';
 const H = 3600e3, MIN = 60e3;
 const MEDS = {
   nurofen: { name: 'Nurofen', sub: 'ibuprofen 40 mg/ml', min: 6, max: 8, perDay: 3 },
@@ -252,6 +258,7 @@ const T = {
     foot: 'Appen räknar bara på tider. Den ersätter inte råd från vården.',
     gateTitle: 'Familjekod', gateText: 'Öppna länken du fick, eller skriv familjekoden här.', gateLabel: 'Kod', gateBtn: 'Öppna', gateBad: 'Fel kod. Försök igen.',
     sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
+    alarmOn: '🔔 Larm på i den här telefonen', alarmBtn: '🔔 Slå på larm', alarmTest: 'Testa larmet', alarmOff: 'Stäng av', alarmInfo: 'Du får en notis om dosen inte är loggad 10 minuter efter tiden. Slå på det i varje telefon som ska larma.', alarmNo: 'Larm fungerar inte i den här webbläsaren. På iPhone: lägg först till sidan på hemskärmen och öppna den därifrån.', alarmDenied: 'Notiser är blockerade för sidan. Tillåt dem i webbläsarens inställningar och försök igen.', alarmErr: 'Kunde inte slå på larmet. Försök igen.', alarmSent: 'Testlarm skickat – det kommer inom några sekunder', alarmWait: 'Slår på…',
     nowShort: 'nu',
     nextAt: 'Nästa dos ca {t}', giveNow: 'Dags för nästa dos', planned: 'riktmärke: ca {t}', todayList: 'Dagens doser', given: 'given', nextTag: 'nästa', then: 'Sedan: ca {t}', noneLeft: 'Inga fler i dag', courseDoneShort: 'Kuren är klar',
     nextGuide: 'Nästa dos (riktmärke)', about: 'ca {t}', nowOk: 'kan ges nu', tomorrow: 'i morgon bitti',
@@ -281,6 +288,7 @@ const T = {
     foot: 'Uygulama yalnızca saatleri hesaplar. Sağlık personelinin tavsiyesinin yerini tutmaz.',
     gateTitle: 'Aile kodu', gateText: 'Size gönderilen bağlantıyı açın veya aile kodunu buraya yazın.', gateLabel: 'Kod', gateBtn: 'Aç', gateBad: 'Kod yanlış. Tekrar deneyin.',
     sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
+    alarmOn: '🔔 Bu telefonda alarm açık', alarmBtn: '🔔 Alarmı aç', alarmTest: 'Alarmı dene', alarmOff: 'Kapat', alarmInfo: 'Doz, saatinden 10 dakika sonra hâlâ kaydedilmediyse bildirim gelir. Alarm çalacak her telefonda ayrı açın.', alarmNo: 'Bu tarayıcıda alarm çalışmıyor. iPhone’da: önce sayfayı ana ekrana ekleyin ve oradan açın.', alarmDenied: 'Bu sayfa için bildirimler engelli. Tarayıcı ayarlarından izin verip tekrar deneyin.', alarmErr: 'Alarm açılamadı. Tekrar deneyin.', alarmSent: 'Deneme alarmı gönderildi – birkaç saniye içinde gelir', alarmWait: 'Açılıyor…',
     nowShort: 'şimdi',
     nextAt: 'Sonraki doz yaklaşık {t}', giveNow: 'Sonraki dozun zamanı geldi', planned: 'yaklaşık saat: {t}', todayList: 'Bugünün dozları', given: 'verildi', nextTag: 'sıradaki', then: 'Sonra: yaklaşık {t}', noneLeft: 'Bugün başka doz yok', courseDoneShort: 'Kür bitti',
     nextGuide: 'Sonraki doz (yaklaşık)', about: 'yaklaşık {t}', nowOk: 'şimdi verilebilir', tomorrow: 'yarın sabah',
@@ -371,6 +379,76 @@ function courseDue(med, list) {
   const sameMorning = localToTs(dayKey(last), '07:00');
   return last < sameMorning ? sameMorning : localToTs(dayKey(last + 24 * H), '07:00');
 }
+/* ---------- alarm (web push) ---------- */
+const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let pushState = 'off', pushBusy = false, pushMsg = '';   // off | on | denied
+function b64key(s) { const p = '='.repeat((4 - s.length % 4) % 4), raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); }
+async function pushSave(sub) {
+  const j = sub.toJSON();
+  return sb.rpc('med_push_sub', { p_code: code, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_lang: lang });
+}
+async function pushInit() {
+  if (!pushOk || !sb || !code) return;
+  try {
+    if (Notification.permission === 'denied') { pushState = 'denied'; return; }
+    if (Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.register('sw.js');
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) { pushState = 'on'; pushSave(sub); }
+  } catch { /* stays off */ } finally { renderCards(); }
+}
+async function pushEnable() {
+  if (pushBusy) return;
+  pushBusy = true; pushMsg = ''; renderCards();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { pushState = perm === 'denied' ? 'denied' : 'off'; return; }
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64key(VAPID_PUB) }));
+    const { error } = await pushSave(sub);
+    if (error) throw error;
+    pushState = 'on'; sendDue(true);
+  } catch { pushMsg = t('alarmErr'); } finally { pushBusy = false; renderCards(); }
+}
+async function pushDisable() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('sw.js');
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (sub) { await sb.rpc('med_push_unsub', { p_code: code, p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+  } catch { /* ignore */ }
+  pushState = 'off'; renderCards();
+}
+async function pushTest() {
+  const { error } = await sb.rpc('med_push_test', { p_code: code });
+  toast(error ? t('saveErr') : t('alarmSent'));
+}
+let dueSent;   // last value told to the server this visit
+function sendDue(force) {
+  if (!sb || !code) return;
+  const c = courseStatus('kavepenin', Date.now());
+  const due = c.total && c.total < c.m.total ? new Date(courseDue('kavepenin')).toISOString() : null;
+  if (!force && due === dueSent) return;
+  dueSent = due;
+  sb.rpc('med_set_due', { p_code: code, p_due: due }).then((r) => { if (r.error) dueSent = undefined; });
+}
+function alarmBox() {
+  const box = el('div', { class: 'alarm' });
+  if (!pushOk) { box.append(el('p', { text: t('alarmNo') })); return box; }
+  if (pushState === 'on') {
+    const test = el('button', { type: 'button', class: 'btn', text: t('alarmTest') }), off = el('button', { type: 'button', class: 'btn', text: t('alarmOff') });
+    test.addEventListener('click', pushTest); off.addEventListener('click', pushDisable);
+    box.append(el('div', { class: 'on', text: t('alarmOn') }), el('div', { class: 'row' }, test, off));
+  } else {
+    const on = el('button', { type: 'button', class: 'btn', text: pushBusy ? t('alarmWait') : t('alarmBtn') });
+    on.addEventListener('click', pushEnable);
+    box.append(el('div', { class: 'row' }, on));
+    if (pushState === 'denied') box.append(el('p', { text: t('alarmDenied') }));
+    if (pushMsg) box.append(el('p', { text: pushMsg }));
+  }
+  box.append(el('p', { text: t('alarmInfo') }));
+  return box;
+}
 function coursePlan(med, now) {
   const m = MEDS[med], sim = doses.filter((d) => d.med === med && d.t <= now).map((d) => ({ med, t: d.t }));
   const today = [], given = sim.filter((d) => dayNum(d.t) === dayNum(now)).sort((x, y) => x.t - y.t);
@@ -387,7 +465,7 @@ function courseCard(med, now) {
   const c = courseStatus(med, now), m = c.m, card = el('div', { class: 'card dose ' + med });
   card.append(el('div', { class: 'lbl', text: t('course') }), el('div', { class: 'name', text: m.name }),
     el('div', { class: 'sub', text: t('courseSub', { dose: m.dose, n: m.perDay, days: m.days }) }));
-  if (!c.total) { card.append(el('div', { class: 'big', text: '–' }), el('span', { class: 'badge none', text: t('courseNone') })); return card; }
+  if (!c.total) { card.append(el('div', { class: 'big', text: '–' }), el('span', { class: 'badge none', text: t('courseNone') }), alarmBox()); return card; }
   const plan = coursePlan(med, now), done = c.total >= m.total;
   if (done) card.append(el('div', { class: 'big', text: t('courseDoneShort') }), el('span', { class: 'badge ok', text: t('courseDone', { n: m.total }) }));
   else if (now >= plan.due) card.append(el('div', { class: 'big', text: t('giveNow') }), el('div', { class: 'day', text: t('planned', { t: fDayTime(plan.due) }) }),
@@ -405,7 +483,7 @@ function courseCard(med, now) {
   for (let i = 0; i < m.total; i++) pips.append(el('i', i < c.total ? { class: 'on' } : null));
   const facts = el('dl', { class: 'facts' });
   facts.append(fact(t('last'), fDayTime(c.last) + ' · ' + t('ago', { d: fDur(now - c.last) })), fact(t('courseTotal', { a: c.total, b: m.total, d: c.day }), pips));
-  card.append(facts);
+  card.append(facts, alarmBox());
   return card;
 }
 
@@ -587,7 +665,7 @@ async function load() {
     }
     setDoses(data || []);
     lastSync = Date.now(); online = true;
-    showApp();
+    showApp(); sendDue();
   } catch (e) {
     online = false; renderSync();
   } finally { loading = false; }
@@ -709,10 +787,10 @@ function start(c) {
   code = c; store.set('med.code', c);
   if (location.hash.slice(1) !== c) { try { history.replaceState(null, '', '#' + c); } catch { /* ignore */ } }
   try { const cached = JSON.parse(store.get('med.cache') || 'null'); if (cached && cached.code === c && Array.isArray(cached.doses) && cached.doses.length) { doses = cached.doses; showApp(); } } catch { /* ignore */ }
-  load().then(goLive);
+  load().then(goLive).then(pushInit);
 }
 
-document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; store.set('med.lang', lang); applyLang(); }));
+document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; store.set('med.lang', lang); applyLang(); if (pushState === 'on') pushInit(); }));
 document.querySelectorAll('[data-med]').forEach((b) => b.addEventListener('click', () => {
   pickedMed = b.dataset.med; addMsg(null);
   const f = $('fDose'); if (MEDS[pickedMed].dose && !f.value) f.value = MEDS[pickedMed].dose; else if (!MEDS[pickedMed].dose && f.value === MEDS.kavepenin.dose) f.value = '';
