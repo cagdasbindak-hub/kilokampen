@@ -14,14 +14,14 @@
 <style>
 :root{
   --bg:#F4F6F8; --card:#FFFFFF; --ink:#16202B; --muted:#5B6877; --line:#DDE3EA; --soft:#EEF2F6;
-  --alv:#1F6FEB; --alv-bg:#E8F1FE; --nur:#C2570C; --nur-bg:#FDEEDD;
+  --kav:#7A3FB8; --kav-bg:#F1E8FB; --alv:#1F6FEB; --alv-bg:#E8F1FE; --nur:#C2570C; --nur-bg:#FDEEDD;
   --ok:#1A7F4B; --ok-bg:#E3F5EA; --wait:#B42318; --wait-bg:#FDECEA; --warn-bg:#FFF6DB; --warn-line:#E6C65C;
   --radius:16px;
 }
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#11161C; --card:#1A222B; --ink:#EEF2F6; --muted:#9AA7B5; --line:#2C3743; --soft:#222C37;
-    --alv:#6FA8FF; --alv-bg:#18304F; --nur:#FFA45C; --nur-bg:#40280F;
+    --kav:#C9A4FF; --kav-bg:#2E2145; --alv:#6FA8FF; --alv-bg:#18304F; --nur:#FFA45C; --nur-bg:#40280F;
     --ok:#5FD08F; --ok-bg:#143524; --wait:#FF8A7A; --wait-bg:#40201C; --warn-bg:#3A3215; --warn-line:#7A6A22;
   }
 }
@@ -44,6 +44,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 @media (min-width:600px){.cards{grid-template-columns:1fr 1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
 .dose{border-top:5px solid var(--c)}
+.dose.kavepenin{--c:var(--kav);--cb:var(--kav-bg)}
+@media (min-width:600px){.dose.kavepenin{grid-column:1/-1}}
+.badge.todo{background:var(--cb);color:var(--c)}
 .dose.alvedon{--c:var(--alv);--cb:var(--alv-bg)} .dose.nurofen{--c:var(--nur);--cb:var(--nur-bg)}
 .dose .lbl{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
 .dose .name{font-size:18px;font-weight:800;color:var(--c);line-height:1.2}
@@ -67,9 +70,10 @@ form label{display:block;font-size:12px;font-weight:700;color:var(--muted);margi
 form .grid>div{min-width:0}
 form .full{grid-column:1/-1}
 input[type=date],input[type=time],input[type=text]{width:100%;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;max-width:100%;-webkit-appearance:none;appearance:none}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.seg button{border:2px solid var(--line);background:var(--bg);border-radius:10px;min-height:46px;font-weight:800}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.seg button{border:2px solid var(--line);background:var(--bg);border-radius:10px;min-height:46px;font-weight:800;font-size:14px;padding:0 2px;min-width:0}
 .seg button.alvedon[aria-pressed=true]{border-color:var(--alv);background:var(--alv-bg);color:var(--alv)}
+.seg button.kavepenin[aria-pressed=true]{border-color:var(--kav);background:var(--kav-bg);color:var(--kav)}
 .seg button.nurofen[aria-pressed=true]{border-color:var(--nur);background:var(--nur-bg);color:var(--nur)}
 .primary{width:100%;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:800;font-size:16px;min-height:50px}
 .primary:disabled{opacity:.55}
@@ -78,16 +82,19 @@ input[type=date],input[type=time],input[type=text]{width:100%;min-width:0;font:i
 .msg.err{background:var(--wait-bg);color:var(--wait)}
 .msg.warn{background:var(--warn-bg);border:1px solid var(--warn-line)}
 .msg .row{display:flex;gap:8px;margin-top:8px} .msg .row button{flex:1}
+.chip{padding:8px 10px}
 .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;min-height:38px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 th{font-size:10px;text-transform:uppercase;letter-spacing:0;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 td{padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle;overflow-wrap:anywhere}
-col.c1{width:23%} col.c2{width:21%} col.c3{width:25%} col.c4{width:31%}
+col.c1{width:22%} col.c2{width:25%} col.c3{width:23%} col.c4{width:30%}
 td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
 .tag{display:inline-block;padding:3px 6px;border-radius:7px;font-weight:800;font-size:12px;white-space:nowrap}
 @media (max-width:380px){.tag{font-size:11px;padding:3px 4px}}
+.tag.kavepenin{background:var(--kav-bg);color:var(--kav)}
+.tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .tag.alvedon{background:var(--alv-bg);color:var(--alv)} .tag.nurofen{background:var(--nur-bg);color:var(--nur)}
 .muted{color:var(--muted)}
 .act{display:flex;align-items:center;justify-content:space-between;gap:4px}
@@ -168,6 +175,7 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
             <div class="seg" role="group">
               <button type="button" class="alvedon" data-med="alvedon" aria-pressed="false">Alvedon</button>
               <button type="button" class="nurofen" data-med="nurofen" aria-pressed="false">Nurofen</button>
+              <button type="button" class="kavepenin" data-med="kavepenin" aria-pressed="false">Kåvepenin</button>
             </div>
           </div>
           <div class="full"><label for="fDose" data-t="dose"></label><input type="text" id="fDose" maxlength="60" autocomplete="off"></div>
@@ -184,6 +192,7 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
         <button type="button" class="chip" data-f="all" aria-pressed="true" data-t="all"></button>
         <button type="button" class="chip" data-f="alvedon" aria-pressed="false">Alvedon</button>
         <button type="button" class="chip" data-f="nurofen" aria-pressed="false">Nurofen</button>
+        <button type="button" class="chip" data-f="kavepenin" aria-pressed="false">Kåvepenin</button>
       </div>
       <table>
         <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>
@@ -213,7 +222,9 @@ const MEDS = {
   nurofen: { name: 'Nurofen', sub: 'ibuprofen 40 mg/ml', min: 6, max: 8, perDay: 3 },
   alvedon: { name: 'Alvedon', sub: 'paracetamol 24 mg/ml', min: 4, max: 6, perDay: 4 },
 };
+MEDS.kavepenin = { name: 'Kåvepenin', sub: 'penicillin', course: true, perDay: 3, total: 15, days: 5, dose: '10 ml' };
 const ORDER = ['nurofen', 'alvedon'];
+const FEVER = (d) => !MEDS[d.med].course;
 
 const T = {
   sv: {
@@ -233,6 +244,8 @@ const T = {
     foot: 'Appen räknar bara på tider. Den ersätter inte råd från vården.',
     gateTitle: 'Familjekod', gateText: 'Öppna länken du fick, eller skriv familjekoden här.', gateLabel: 'Kod', gateBtn: 'Öppna', gateBad: 'Fel kod. Försök igen.',
     sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
+    course: 'Antibiotika · enligt recept', courseSub: 'penicillin · {dose} × {n} per dag i {days} dagar', todayOf: 'I dag: {a} av {b}', courseTotal: 'Totalt {a} av {b} doser · dag {d}', courseNone: 'Kuren har inte startat. Logga första dosen.', left: '{n} kvar i dag', dayDone: 'Dagens doser är givna', courseDone: 'Kuren är klar: alla {n} doser givna', courseBar: 'Kuren', fullDay: 'Kåvepenin är redan loggad {n} gånger i dag. Spara ändå?', sumCourse: 'i dag {a}/{b} · kuren {c}/{d}',
+    n3: '<b>Kåvepenin:</b> följ etiketten från apoteket (här inlagt: 10 ml 3 gånger per dag i 5 dagar). Ge hela kuren om inte läkaren säger något annat. Ring 1177 vid utslag, svullnad eller svårt att andas.',
     epNow: 'Den här sjukperioden', day: 'Dag {n}', prev: 'förra gången: {n}', epPast: 'Tidigare sjukperioder', epSum: '{d} dagar · {n} doser', noCurrent: 'Ingen pågående sjukperiod (ingen dos på 3 dagar).', epHint: 'En sjukperiod avslutas och sparas här när ingen dos har getts på 3 dagar.',
     trend: 'Doser per dag', today: 'i dag', soFar: 'Hittills i dag: {a} doser. Samma tid i går: {b}.', fewer: '{n} färre än i går vid samma tid.', more: '{n} fler än i går vid samma tid.', same: 'Lika många som i går vid samma tid.',
     trendNote: 'Färre doser kan vara ett tecken på att det går åt rätt håll, men säger inte hur barnet mår. Titta på barnet: dricker hon, kissar hon, orkar hon leka? Ring 1177 om du är osäker.',
@@ -257,6 +270,8 @@ const T = {
     foot: 'Uygulama yalnızca saatleri hesaplar. Sağlık personelinin tavsiyesinin yerini tutmaz.',
     gateTitle: 'Aile kodu', gateText: 'Size gönderilen bağlantıyı açın veya aile kodunu buraya yazın.', gateLabel: 'Kod', gateBtn: 'Aç', gateBad: 'Kod yanlış. Tekrar deneyin.',
     sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
+    course: 'Antibiyotik · reçeteye göre', courseSub: 'penisilin · {days} gün boyunca günde {n} kez {dose}', todayOf: 'Bugün: {a} / {b}', courseTotal: 'Toplam {a} / {b} doz · {d}. gün', courseNone: 'Kür başlamadı. İlk dozu kaydedin.', left: 'Bugün {n} doz kaldı', dayDone: 'Bugünün dozları verildi', courseDone: 'Kür bitti: {n} dozun hepsi verildi', courseBar: 'Kür', fullDay: 'Kåvepenin bugün zaten {n} kez kaydedildi. Yine de kaydedilsin mi?', sumCourse: 'bugün {a}/{b} · kür {c}/{d}',
+    n3: '<b>Kåvepenin:</b> eczanenin etiketine uyun (buraya girilen: 5 gün boyunca günde 3 kez 10 ml). Doktor başka bir şey demedikçe kürü tamamlayın. Döküntü, şişme veya nefes darlığı olursa 1177’yi arayın.',
     epNow: 'Bu hastalık dönemi', day: '{n}. gün', prev: 'önceki sefer: {n}', epPast: 'Önceki hastalık dönemleri', epSum: '{d} gün · {n} doz', noCurrent: 'Devam eden hastalık dönemi yok (3 gündür doz verilmedi).', epHint: '3 gün doz verilmezse hastalık dönemi kapanır ve burada saklanır.',
     trend: 'Günlük doz sayısı', today: 'bugün', soFar: 'Bugün şu ana kadar: {a} doz. Dün aynı saatte: {b}.', fewer: 'Dün aynı saate göre {n} daha az.', more: 'Dün aynı saate göre {n} daha fazla.', same: 'Dün aynı saatle aynı.',
     trendNote: 'Daha az doz iyiye gidişin işareti olabilir, ama çocuğun nasıl olduğunu göstermez. Çocuğa bakın: içiyor mu, çiş yapıyor mu, oynayacak gücü var mı? Emin değilseniz 1177’yi arayın.',
@@ -322,6 +337,31 @@ function status(med, now, list) {
   return { med, last, count, winStart, winEnd, atLimit, renew, earliest, wait: now < earliest };
 }
 
+function courseStatus(med, now, list) {
+  const m = MEDS[med], all = (list || doses).filter((d) => d.med === med && d.t <= now).sort((a, b) => a.t - b.t);
+  const today = all.filter((d) => dayNum(d.t) === dayNum(now)).length;
+  return { m, total: all.length, today, day: all.length ? dayNum(now) - dayNum(all[0].t) + 1 : 0, last: all.length ? all[all.length - 1].t : 0 };
+}
+function courseCard(med, now) {
+  const c = courseStatus(med, now), m = c.m, card = el('div', { class: 'card dose ' + med });
+  card.append(el('div', { class: 'lbl', text: t('course') }), el('div', { class: 'name', text: m.name }),
+    el('div', { class: 'sub', text: t('courseSub', { dose: m.dose, n: m.perDay, days: m.days }) }),
+    el('div', { class: 'big', text: t('todayOf', { a: c.today, b: m.perDay }) }));
+  if (!c.total) card.append(el('span', { class: 'badge none', text: t('courseNone') }));
+  else {
+    card.append(el('div', { class: 'day', text: t('courseTotal', { a: c.total, b: m.total, d: c.day }) }));
+    if (c.total >= m.total) card.append(el('span', { class: 'badge ok', text: t('courseDone', { n: m.total }) }));
+    else if (c.today >= m.perDay) card.append(el('span', { class: 'badge ok', text: t('dayDone') }));
+    else card.append(el('span', { class: 'badge todo', text: t('left', { n: m.perDay - c.today }) }));
+    const pips = el('span', { class: 'pips' });
+    for (let i = 0; i < m.total; i++) pips.append(el('i', i < c.total ? { class: 'on' } : null));
+    const facts = el('dl', { class: 'facts' });
+    facts.append(fact(t('last'), fDayTime(c.last) + ' · ' + t('ago', { d: fDur(now - c.last) })), fact(t('courseBar'), pips));
+    card.append(facts);
+  }
+  return card;
+}
+
 /* ---------- rendering ---------- */
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -361,12 +401,13 @@ function renderCards() {
     card.append(facts);
     box.append(card);
   }
+  box.append(courseCard('kavepenin', now));
 }
 
 const dayNum = (ts) => { const p = tzParts(ts); return Math.round(Date.UTC(+p.year, +p.month - 1, +p.day) / 864e5); };
 const GAP = 72 * H;   // three days without a dose closes a sickness period
 function episodes(now) {
-  const list = doses.filter((d) => d.t <= now).sort((x, y) => x.t - y.t), eps = [];
+  const list = doses.filter((d) => FEVER(d) && d.t <= now).sort((x, y) => x.t - y.t), eps = [];
   for (const d of list) {
     const cur = eps[eps.length - 1];
     if (!cur || d.t - cur.last >= GAP) eps.push({ first: d.t, last: d.t, items: [d] });
@@ -403,8 +444,8 @@ function renderTrend() {
     box.append(el('p', { class: 'trend-sub', text: t('epNow') + ' · ' + t('epSum', { d: cur.days.length, n: cur.total }) }));
     box.append(dayChips(cur, past[past.length - 1], now));
     const todayStart = localToTs(dayKey(now), '00:00'), yStart = localToTs(dayKey(now - 24 * H), '00:00');
-    const a = doses.filter((d) => d.t >= todayStart && d.t <= now).length;
-    const b = doses.filter((d) => d.t >= yStart && d.t <= now - 24 * H).length;
+    const a = doses.filter((d) => FEVER(d) && d.t >= todayStart && d.t <= now).length;
+    const b = doses.filter((d) => FEVER(d) && d.t >= yStart && d.t <= now - 24 * H).length;
     const diff = a - b;
     box.append(el('p', { class: 'trend-line', text: t('soFar', { a, b }) + ' ' + (diff < 0 ? t('fewer', { n: -diff }) : diff > 0 ? t('more', { n: diff }) : t('same')) }));
   } else box.append(el('p', { class: 'trend-line', text: t('noCurrent') }));
@@ -433,6 +474,7 @@ function renderNote() {
     if (v > 5 && v < 7.5) n.append(el('p', { text: t('nOdd', { v: mm[1] + ' ml', t: fDayTime(d.t) }) }));
   }
   const p2 = el('p'); p2.innerHTML = t('n2'); n.append(p2);
+  const p3 = el('p'); p3.innerHTML = t('n3'); n.append(p3);
 }
 
 function renderRows() {
@@ -443,7 +485,7 @@ function renderRows() {
   for (const d of shown) {
     const prev = sorted.find((x) => x.med === d.med && x.t < d.t);
     const gap = prev && d.t - prev.t < GAP ? d.t - prev.t : null;
-    const short = gap != null && gap < MEDS[d.med].min * H;
+    const short = gap != null && MEDS[d.med].min && gap < MEDS[d.med].min * H;
     const gapEl = el('span', short ? { class: 'short' } : null, gap == null ? t('first') : (short ? '⚠ ' : '') + fDur(gap));
     const del = el('button', { type: 'button', class: 'del', 'aria-label': t('del') + ' ' + MEDS[d.med].name + ' ' + fDayTime(d.t), text: '✕' });
     del.addEventListener('click', () => removeDose(d));
@@ -548,7 +590,16 @@ async function submitDose(force) {
   const ts = localToTs($('fDate').value, $('fTime').value);
   if (!Number.isFinite(ts)) return addMsg('err', t('badTime'));
   if (ts > Date.now() + 10 * MIN) return addMsg('err', t('future'));
-  if (!force) {
+  if (!force && MEDS[pickedMed].course) {
+    const c = courseStatus(pickedMed, ts);
+    if (c.today >= MEDS[pickedMed].perDay) {
+      const yes = el('button', { type: 'button', class: 'btn', text: t('saveAnyway') });
+      const no = el('button', { type: 'button', class: 'btn', text: t('cancel') });
+      yes.addEventListener('click', () => submitDose(true));
+      no.addEventListener('click', () => addMsg(null));
+      return addMsg('warn', t('fullDay', { n: c.today }), el('div', { class: 'row' }, no, yes));
+    }
+  } else if (!force) {
     const s = status(pickedMed, ts, doses.filter((d) => d.t < ts));
     if (!s.none && s.wait) {
       const yes = el('button', { type: 'button', class: 'btn', text: t('saveAnyway') });
@@ -582,6 +633,7 @@ function summary() {
     else line = t('sumNow');
     L.push('• ' + m.name + ': ' + line + ' (' + s.count + '/' + m.perDay + ' ' + t('last24').toLowerCase() + ')');
   }
+  { const c = courseStatus('kavepenin', now); if (c.total) L.push('• ' + c.m.name + ': ' + t('sumCourse', { a: c.today, b: c.m.perDay, c: c.total, d: c.m.total })); }
   L.push('', t('sumGiven') + ':');
   let day = '';
   for (const d of [...doses].sort((a, b) => a.t - b.t)) {
@@ -616,6 +668,7 @@ function start(c) {
 document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; store.set('med.lang', lang); applyLang(); }));
 document.querySelectorAll('[data-med]').forEach((b) => b.addEventListener('click', () => {
   pickedMed = b.dataset.med; addMsg(null);
+  const f = $('fDose'); if (MEDS[pickedMed].dose && !f.value) f.value = MEDS[pickedMed].dose; else if (!MEDS[pickedMed].dose && f.value === MEDS.kavepenin.dose) f.value = '';
   document.querySelectorAll('[data-med]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
 }));
 document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
