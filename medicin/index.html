@@ -59,6 +59,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .alarm .btn{flex:1;min-width:0}
 .alarm .on{font-weight:800;color:var(--ok)}
 .alarm p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+.give{width:100%;margin-top:12px;border:0;border-radius:12px;background:var(--c);color:var(--card);font-weight:800;font-size:16px;min-height:52px}
+.give:disabled{opacity:.55}
+.slots li.next{cursor:pointer}
 .badge.todo{background:var(--cb);color:var(--c)}
 .dose.alvedon{--c:var(--alv);--cb:var(--alv-bg)} .dose.nurofen{--c:var(--nur);--cb:var(--nur-bg)}
 .dose .lbl{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
@@ -259,6 +262,7 @@ const T = {
     gateTitle: 'Familjekod', gateText: 'Öppna länken du fick, eller skriv familjekoden här.', gateLabel: 'Kod', gateBtn: 'Öppna', gateBad: 'Fel kod. Försök igen.',
     sumTitle: 'Medicinlogg', sumNext: 'Nästa dos', sumGiven: 'Givna doser', sumNow: 'kan ges vid behov (intervallet har passerat)',
     alarmOn: '🔔 Larm på i den här telefonen', alarmBtn: '🔔 Slå på larm', alarmTest: 'Testa larmet', alarmOff: 'Stäng av', alarmInfo: 'Du får en notis om dosen inte är loggad 10 minuter efter tiden. Slå på det i varje telefon som ska larma.', alarmNo: 'Larm fungerar inte i den här webbläsaren. På iPhone: lägg först till sidan på hemskärmen och öppna den därifrån.', alarmDenied: 'Notiser är blockerade för sidan. Tillåt dem i webbläsarens inställningar och försök igen.', alarmErr: 'Kunde inte slå på larmet. Försök igen.', alarmSent: 'Testlarm skickat – det kommer inom några sekunder', alarmWait: 'Slår på…',
+    giveBtn: '✓ Dosen är given nu ({dose})', tapHint: 'tryck när given', earlyAsk: 'Riktmärket är ca {t} ({d} kvar). Spara dosen nu ändå?',
     nowShort: 'nu',
     nextAt: 'Nästa dos ca {t}', giveNow: 'Dags för nästa dos', planned: 'riktmärke: ca {t}', todayList: 'Dagens doser', given: 'given', nextTag: 'nästa', then: 'Sedan: ca {t}', noneLeft: 'Inga fler i dag', courseDoneShort: 'Kuren är klar',
     nextGuide: 'Nästa dos (riktmärke)', about: 'ca {t}', nowOk: 'kan ges nu', tomorrow: 'i morgon bitti',
@@ -289,6 +293,7 @@ const T = {
     gateTitle: 'Aile kodu', gateText: 'Size gönderilen bağlantıyı açın veya aile kodunu buraya yazın.', gateLabel: 'Kod', gateBtn: 'Aç', gateBad: 'Kod yanlış. Tekrar deneyin.',
     sumTitle: 'İlaç takibi', sumNext: 'Sonraki doz', sumGiven: 'Verilen dozlar', sumNow: 'gerekirse verilebilir (bekleme süresi doldu)',
     alarmOn: '🔔 Bu telefonda alarm açık', alarmBtn: '🔔 Alarmı aç', alarmTest: 'Alarmı dene', alarmOff: 'Kapat', alarmInfo: 'Doz, saatinden 10 dakika sonra hâlâ kaydedilmediyse bildirim gelir. Alarm çalacak her telefonda ayrı açın.', alarmNo: 'Bu tarayıcıda alarm çalışmıyor. iPhone’da: önce sayfayı ana ekrana ekleyin ve oradan açın.', alarmDenied: 'Bu sayfa için bildirimler engelli. Tarayıcı ayarlarından izin verip tekrar deneyin.', alarmErr: 'Alarm açılamadı. Tekrar deneyin.', alarmSent: 'Deneme alarmı gönderildi – birkaç saniye içinde gelir', alarmWait: 'Açılıyor…',
+    giveBtn: '✓ Doz şimdi verildi ({dose})', tapHint: 'verince dokunun', earlyAsk: 'Yaklaşık saat {t} ({d} kaldı). Doz yine de şimdi kaydedilsin mi?',
     nowShort: 'şimdi',
     nextAt: 'Sonraki doz yaklaşık {t}', giveNow: 'Sonraki dozun zamanı geldi', planned: 'yaklaşık saat: {t}', todayList: 'Bugünün dozları', given: 'verildi', nextTag: 'sıradaki', then: 'Sonra: yaklaşık {t}', noneLeft: 'Bugün başka doz yok', courseDoneShort: 'Kür bitti',
     nextGuide: 'Sonraki doz (yaklaşık)', about: 'yaklaşık {t}', nowOk: 'şimdi verilebilir', tomorrow: 'yarın sabah',
@@ -449,6 +454,33 @@ function alarmBox() {
   box.append(el('p', { text: t('alarmInfo') }));
   return box;
 }
+let kavAsk = '', kavBusy = false;
+async function giveNow(force) {
+  if (kavBusy || !sb) return;
+  const now = Date.now(), med = 'kavepenin', m = MEDS[med], c = courseStatus(med, now);
+  if (!force) {
+    const due = courseDue(med);
+    if (c.today >= m.perDay) { kavAsk = t('fullDay', { n: c.today }); return renderCards(); }
+    if (c.total && now < due - H) { kavAsk = t('earlyAsk', { t: dayNum(due) === dayNum(now) ? fTime(due) : fDayTime(due), d: fDur(due - now) }); return renderCards(); }
+  }
+  kavAsk = ''; kavBusy = true; renderCards();
+  const { data, error } = await sb.rpc('med_add', { p_code: code, p_given_at: new Date(Math.floor(now / MIN) * MIN).toISOString(), p_med: med, p_dose: m.dose });
+  kavBusy = false;
+  if (error) { toast(t('saveErr')); return renderCards(); }
+  toast(t('saved'), t('undo'), async () => { await sb.rpc('med_set_deleted', { p_code: code, p_id: data, p_deleted: true }); load(); });
+  load();
+}
+function giveBox(m) {
+  if (kavAsk) {
+    const yes = el('button', { type: 'button', class: 'btn', text: t('saveAnyway') }), no = el('button', { type: 'button', class: 'btn', text: t('cancel') });
+    yes.addEventListener('click', () => giveNow(true)); no.addEventListener('click', () => { kavAsk = ''; renderCards(); });
+    return el('div', { class: 'msg warn' }, el('div', { text: kavAsk }), el('div', { class: 'row' }, no, yes));
+  }
+  const b = el('button', { type: 'button', class: 'give', text: kavBusy ? t('saving') : t('giveBtn', { dose: m.dose }) });
+  if (kavBusy) b.setAttribute('disabled', '');
+  b.addEventListener('click', () => giveNow(false));
+  return b;
+}
 function coursePlan(med, now) {
   const m = MEDS[med], sim = doses.filter((d) => d.med === med && d.t <= now).map((d) => ({ med, t: d.t }));
   const today = [], given = sim.filter((d) => dayNum(d.t) === dayNum(now)).sort((x, y) => x.t - y.t);
@@ -476,9 +508,14 @@ function courseCard(med, now) {
     el('span', { text: done ? '' : plan.today.length ? t('left', { n: plan.today.length }) : t('noneLeft') }));
   const list = el('ul', { class: 'slots' });
   for (const d of plan.given) list.append(el('li', { class: 'done' }, el('s', { text: fTime(d.t) }), el('small', { text: '✓ ' + t('given') })));
-  plan.today.forEach((d, i) => list.append(el('li', i === 0 ? { class: 'next' } : null, el('span', { text: d <= now ? t('nowShort') : t('about', { t: fTime(d) }) }), i === 0 ? el('small', { text: t('nextTag') }) : null)));
+  plan.today.forEach((d, i) => {
+    const li = el('li', i === 0 ? { class: 'next', role: 'button', tabindex: '0' } : null, el('span', { text: d <= now ? t('nowShort') : t('about', { t: fTime(d) }) }), i === 0 ? el('small', { text: t('tapHint') }) : null);
+    if (i === 0) li.addEventListener('click', () => giveNow(false));
+    list.append(li);
+  });
   card.append(head, list);
   if (plan.then) card.append(el('div', { class: 'slots-then', text: t('then', { t: fDayTime(plan.then) }) }));
+  if (!done) card.append(giveBox(m));
   const pips = el('span', { class: 'pips' });
   for (let i = 0; i < m.total; i++) pips.append(el('i', i < c.total ? { class: 'on' } : null));
   const facts = el('dl', { class: 'facts' });
