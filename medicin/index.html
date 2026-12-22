@@ -82,7 +82,7 @@ input[type=date],input[type=time],input[type=text]{width:100%;min-width:0;font:i
 .chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;min-height:38px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
-th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{font-size:10px;text-transform:uppercase;letter-spacing:0;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 td{padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle;overflow-wrap:anywhere}
 col.c1{width:23%} col.c2{width:21%} col.c3{width:25%} col.c4{width:31%}
 td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
@@ -442,7 +442,7 @@ function renderRows() {
   const shown = sorted.filter((d) => filter === 'all' || d.med === filter);
   for (const d of shown) {
     const prev = sorted.find((x) => x.med === d.med && x.t < d.t);
-    const gap = prev ? d.t - prev.t : null;
+    const gap = prev && d.t - prev.t < GAP ? d.t - prev.t : null;
     const short = gap != null && gap < MEDS[d.med].min * H;
     const gapEl = el('span', short ? { class: 'short' } : null, gap == null ? t('first') : (short ? '⚠ ' : '') + fDur(gap));
     const del = el('button', { type: 'button', class: 'del', 'aria-label': t('del') + ' ' + MEDS[d.med].name + ' ' + fDayTime(d.t), text: '✕' });
