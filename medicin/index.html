@@ -121,6 +121,7 @@ td .d{font-size:11.5px;color:var(--muted);display:block} td .t{font-weight:800;f
 .trend-days div{background:var(--soft);border-radius:10px;padding:8px;text-align:center;min-width:0}
 .trend-days b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
 .trend-days span{font-size:11.5px;color:var(--muted);display:block}
+.trend-days .kav-n{color:var(--wait);font-weight:800}
 .trend-days .prev{color:var(--ink);font-weight:700;margin-top:2px}
 .trend-sub{font-size:13px;color:var(--muted);margin:-4px 0 10px}
 .trend-h{margin:14px 0 8px}
@@ -268,7 +269,7 @@ const T = {
     nextGuide: 'Nästa dos (riktmärke)', about: 'ca {t}', nowOk: 'kan ges nu', tomorrow: 'i morgon bitti',
     course: 'Antibiotika · enligt recept', courseSub: 'penicillin · {dose} × {n} per dag i {days} dagar', todayOf: 'I dag: {a} av {b}', courseTotal: 'Kuren: {a} av {b} doser · dag {d}', courseNone: 'Kuren har inte startat. Logga första dosen.', left: '{n} kvar i dag', dayDone: 'Dagens doser är givna', courseDone: 'Kuren är klar: alla {n} doser givna', courseBar: 'Kuren', fullDay: 'Kåvepenin är redan loggad {n} gånger i dag. Spara ändå?', sumCourse: 'i dag {a}/{b} · kuren {c}/{d}',
     n3: '<b>Kåvepenin:</b> följ etiketten från apoteket (här inlagt: 10 ml 3 gånger per dag i 5 dagar). Riktmärket ser först till att det blir 3 doser per dygn och fördelar dem jämnt fram till kl. 22 (helst 8 timmar emellan, minst 7). Går inte det läggs en dos senare på kvällen eller natten; bipacksedeln anger inget fast intervall. Ge inte dubbel dos om en dos glöms. Ge hela kuren om inte läkaren säger något annat. Ring 1177 vid utslag, svullnad eller svårt att andas.',
-    epNow: 'Den här sjukperioden', day: 'Dag {n}', prev: 'förra gången: {n}', epPast: 'Tidigare sjukperioder', epSum: '{d} dagar · {n} doser', noCurrent: 'Ingen pågående sjukperiod (ingen dos på 3 dagar).', epHint: 'En sjukperiod avslutas och sparas här när ingen dos har getts på 3 dagar.',
+    epNow: 'Den här sjukperioden', day: 'Dag {n}', prev: 'förra gången: {n}', epPast: 'Tidigare sjukperioder', epSum: '{d} dagar · {n} doser', noCurrent: 'Ingen pågående sjukperiod (ingen dos på 3 dagar).', epHint: 'A = Alvedon, N = Nurofen. Kåvepenin står i rött och räknas inte in i den stora siffran. En sjukperiod avslutas och sparas här när ingen dos har getts på 3 dagar.',
     trend: 'Doser per dag', today: 'i dag', soFar: 'Hittills i dag: {a} doser. Samma tid i går: {b}.', fewer: '{n} färre än i går vid samma tid.', more: '{n} fler än i går vid samma tid.', same: 'Lika många som i går vid samma tid.',
     trendNote: 'Färre doser kan vara ett tecken på att det går åt rätt håll, men säger inte hur barnet mår. Titta på barnet: dricker hon, kissar hon, orkar hon leka? Ring 1177 om du är osäker.',
     n1: '<b>Kontrollera alltid dosen mot barnets vikt och förpackningen.</b> Alvedon 24 mg/ml enligt FASS: 5 ml vid 10–15 kg, 7,5 ml vid 15–20 kg, var 4–6:e timme, högst 4 gånger per dygn. Nurofen 40 mg/ml: 2,5 ml vid 10–15 kg (3,75 ml vid 16–19 kg), ungefär var 6–8:e timme, högst 3 gånger per dygn.',
@@ -299,7 +300,7 @@ const T = {
     nextGuide: 'Sonraki doz (yaklaşık)', about: 'yaklaşık {t}', nowOk: 'şimdi verilebilir', tomorrow: 'yarın sabah',
     course: 'Antibiyotik · reçeteye göre', courseSub: 'penisilin · {days} gün boyunca günde {n} kez {dose}', todayOf: 'Bugün: {a} / {b}', courseTotal: 'Kür: {a} / {b} doz · {d}. gün', courseNone: 'Kür başlamadı. İlk dozu kaydedin.', left: 'Bugün {n} doz kaldı', dayDone: 'Bugünün dozları verildi', courseDone: 'Kür bitti: {n} dozun hepsi verildi', courseBar: 'Kür', fullDay: 'Kåvepenin bugün zaten {n} kez kaydedildi. Yine de kaydedilsin mi?', sumCourse: 'bugün {a}/{b} · kür {c}/{d}',
     n3: '<b>Kåvepenin:</b> eczanenin etiketine uyun (buraya girilen: 5 gün boyunca günde 3 kez 10 ml). Yaklaşık saatler önce günde 3 dozu sağlar ve bunları saat 22’ye kadar eşit aralıklarla (tercihen 8, en az 7 saat) dağıtır. Bu mümkün değilse bir doz geç akşama ya da geceye konur; prospektüste sabit bir aralık yazmıyor. Bir doz unutulursa çift doz vermeyin. Doktor başka bir şey demedikçe kürü tamamlayın. Döküntü, şişme veya nefes darlığı olursa 1177’yi arayın.',
-    epNow: 'Bu hastalık dönemi', day: '{n}. gün', prev: 'önceki sefer: {n}', epPast: 'Önceki hastalık dönemleri', epSum: '{d} gün · {n} doz', noCurrent: 'Devam eden hastalık dönemi yok (3 gündür doz verilmedi).', epHint: '3 gün doz verilmezse hastalık dönemi kapanır ve burada saklanır.',
+    epNow: 'Bu hastalık dönemi', day: '{n}. gün', prev: 'önceki sefer: {n}', epPast: 'Önceki hastalık dönemleri', epSum: '{d} gün · {n} doz', noCurrent: 'Devam eden hastalık dönemi yok (3 gündür doz verilmedi).', epHint: 'A = Alvedon, N = Nurofen. Kåvepenin kırmızı yazılır ve büyük sayıya dahil değildir. 3 gün doz verilmezse hastalık dönemi kapanır ve burada saklanır.',
     trend: 'Günlük doz sayısı', today: 'bugün', soFar: 'Bugün şu ana kadar: {a} doz. Dün aynı saatte: {b}.', fewer: 'Dün aynı saate göre {n} daha az.', more: 'Dün aynı saate göre {n} daha fazla.', same: 'Dün aynı saatle aynı.',
     trendNote: 'Daha az doz iyiye gidişin işareti olabilir, ama çocuğun nasıl olduğunu göstermez. Çocuğa bakın: içiyor mu, çiş yapıyor mu, oynayacak gücü var mı? Emin değilseniz 1177’yi arayın.',
     n1: '<b>Dozu her zaman çocuğun kilosuna ve kutudaki bilgiye göre kontrol edin.</b> Alvedon 24 mg/ml (FASS): 10–15 kg için 5 ml, 15–20 kg için 7,5 ml, 4–6 saatte bir, günde en fazla 4 kez. Nurofen 40 mg/ml: 10–15 kg için 2,5 ml (16–19 kg için 3,75 ml), yaklaşık 6–8 saatte bir, günde en fazla 3 kez.',
@@ -596,6 +597,8 @@ function dayChips(e, prev, now) {
     const today = e.open && i === e.days.length - 1 && dayNum(day.ts) === dayNum(now);
     const c = el('div', null, el('span', { text: t('day', { n: i + 1 }) + ' · ' + fDay(day.ts) + (today ? ' (' + t('today') + ')' : '') }),
       el('b', { text: String(day.n) }), el('span', { text: 'A ' + day.a + ' · N ' + (day.n - day.a) }));
+    const k = doses.filter((d) => d.med === 'kavepenin' && d.t <= now && dayNum(d.t) === dayNum(day.ts)).length;
+    if (k) c.append(el('span', { class: 'kav-n', text: 'Kåvepenin ' + k }));
     if (prev && prev.days[i]) c.append(el('span', { class: 'prev', text: t('prev', { n: prev.days[i].n }) }));
     box.append(c);
   });
